@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+  <description>
+    <title-info>
+      <author>
+        <first-name>Тест</first-name>
+        <last-name>Кодировки</last-name>
+      </author>
+      <book-title>Пример FB2 в Windows-1251</book-title>
+    </title-info>
+  </description>
+  <body>
+    <section>
+      <title><p>Раздел 1</p></title>
+      <p>Этот файл сохранён в однобайтовой кодировке Windows-1251 и проверяет корректное чтение заголовка XML.</p>
+      <p>Русские буквы отображаются и озвучиваются без искажений.</p>
+    </section>
+  </body>
+</FictionBook>

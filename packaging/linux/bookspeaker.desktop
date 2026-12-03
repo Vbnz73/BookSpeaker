@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=BookSpeaker
+GenericName=Электронная читалка с озвучиванием
+GenericName[en]=E-Book Reader with Local TTS
+Comment=Чтение книг FB2, FB2.ZIP и TXT с локальным озвучиванием (RHVoice, Piper, eSpeak NG)
+Comment[en]=Read FB2, FB2.ZIP and TXT books with local offline TTS
+Exec=/usr/bin/bookspeaker %f
+Icon=bookspeaker
+Terminal=false
+Categories=Utility;Office;AudioVideo;
+Keywords=book;fb2;txt;tts;reader;книга;читалка;озвучивание;
+MimeType=application/x-fictionbook+xml;text/plain;
+StartupNotify=true
+StartupWMClass=bookspeaker

@@ -1,0 +1,518 @@
+<Window x:Class="BookSpeaker.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:BookSpeaker.App.ViewModels"
+        Title="BookSpeaker — 64-битная читалка книг (SAPI5)"
+        Icon="pack://application:,,,/Assets/BookSpeaker.ico"
+        Width="1180"
+        Height="780"
+        MinWidth="860"
+        MinHeight="560"
+        AllowDrop="True"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        PreviewMouseWheel="Window_PreviewMouseWheel"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI"
+        AutomationProperties.Name="Главное окно BookSpeaker">
+
+    <Window.InputBindings>
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenFileCommand}" />
+        <KeyBinding Key="Space" Modifiers="Control" Command="{Binding TogglePlayPauseShortcutCommand}" />
+        <KeyBinding Key="Return" Modifiers="Control" Command="{Binding PlayFromSelectedCommand}" />
+        <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding StopCommand}" />
+        <KeyBinding Key="Up" Modifiers="Control" Command="{Binding PreviousBlockCommand}" />
+        <KeyBinding Key="Down" Modifiers="Control" Command="{Binding NextBlockCommand}" />
+        <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding PreviousBlockCommand}" />
+        <KeyBinding Key="Right" Modifiers="Alt" Command="{Binding NextBlockCommand}" />
+        <KeyBinding Key="OemPlus" Modifiers="Control" Command="{Binding IncreaseFontSizeCommand}" />
+        <KeyBinding Key="Add" Modifiers="Control" Command="{Binding IncreaseFontSizeCommand}" />
+        <KeyBinding Key="OemMinus" Modifiers="Control" Command="{Binding DecreaseFontSizeCommand}" />
+        <KeyBinding Key="Subtract" Modifiers="Control" Command="{Binding DecreaseFontSizeCommand}" />
+        <KeyBinding Key="D0" Modifiers="Control" Command="{Binding ResetFontSizeCommand}" />
+        <KeyBinding Key="NumPad0" Modifiers="Control" Command="{Binding ResetFontSizeCommand}" />
+        <KeyBinding Key="F1" Command="{Binding ShowDiagnosticsCommand}" />
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Верхняя панель: открытие файла, голос, тест, шрифт, тема, диагностика -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushLight}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Открыть книгу..."
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding OpenFileCommand}"
+                            ToolTip="Открыть файл .fb2, .fb2.zip или .txt (Ctrl+O)"
+                            AutomationProperties.Name="Открыть книгу"
+                            AutomationProperties.HelpText="Открыть электронную книгу формата FB2, FB2.ZIP или TXT" />
+
+                    <TextBlock Text="Голос:"
+                               VerticalAlignment="Center"
+                               Margin="8,0,6,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="13" />
+
+                    <ComboBox Width="260"
+                              Height="32"
+                              Style="{StaticResource ThemedComboBoxStyle}"
+                              ItemsSource="{Binding Voices}"
+                              SelectedItem="{Binding SelectedVoice, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName"
+                              IsEnabled="{Binding HasVoices}"
+                              ToolTip="Выбор установленного голоса SAPI5 (x64 и x86)"
+                              AutomationProperties.Name="Выбор голоса SAPI5" />
+
+                    <Button Content="Обновить"
+                            Margin="6,0,6,0"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding RefreshVoicesCommand}"
+                            ToolTip="Перечитать список установленных голосов SAPI5"
+                            AutomationProperties.Name="Обновить список голосов" />
+
+                    <Button Content="Тест голоса"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding SpeakTestPhraseCommand}"
+                            ToolTip="Произнести короткую тестовую фразу выбранным голосом"
+                            AutomationProperties.Name="Озвучить тестовую фразу" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="0,0,8,0"
+                                Visibility="{Binding HasChapters, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Глава:"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontSize="13" />
+                        <ComboBox Width="185"
+                                  Height="32"
+                                  Style="{StaticResource ThemedComboBoxStyle}"
+                                  ItemsSource="{Binding Chapters}"
+                                  SelectedItem="{Binding SelectedChapter, Mode=TwoWay}"
+                                  DisplayMemberPath="Title"
+                                  ToolTip="Быстрый переход к главе книги"
+                                  AutomationProperties.Name="Оглавление книги" />
+                    </StackPanel>
+
+                    <Button Content="A−"
+                            Padding="8,6"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding DecreaseFontSizeCommand}"
+                            ToolTip="Уменьшить размер текста (Ctrl + колесо вниз или Ctrl+−)"
+                            AutomationProperties.Name="Уменьшить шрифт" />
+
+                    <Button Content="{Binding ReadingFontSizeLabel}"
+                            Padding="8,6"
+                            MinWidth="52"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding ResetFontSizeCommand}"
+                            ToolTip="Сбросить размер текста на 16 пт (Ctrl+0). Можно также менять Ctrl + колесо мыши"
+                            AutomationProperties.Name="Текущий размер шрифта и сброс" />
+
+                    <Button Content="A+"
+                            Padding="8,6"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding IncreaseFontSizeCommand}"
+                            ToolTip="Увеличить размер текста (Ctrl + колесо вверх или Ctrl++)"
+                            AutomationProperties.Name="Увеличить шрифт" />
+
+                    <Button Content="{Binding ThemeToggleButtonText}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding ToggleThemeCommand}"
+                            ToolTip="Переключить светлую и тёмную тему оформления"
+                            AutomationProperties.Name="Переключить тему оформления" />
+
+                    <Button Content="Диагностика"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Margin="0"
+                            Command="{Binding ShowDiagnosticsCommand}"
+                            ToolTip="Показать версию, разрядность процесса и список голосов SAPI5 (F1)"
+                            AutomationProperties.Name="Диагностика приложения и SAPI5" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Информационный или предупреждающий баннер (отсутствие голосов, изменение файла, ошибка) -->
+        <Border Grid.Row="1"
+                Margin="14,10,14,0"
+                Padding="12,10"
+                CornerRadius="6"
+                BorderThickness="1"
+                Visibility="{Binding BannerMessage, Converter={StaticResource NonEmptyStringToVisibility}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource WarningBannerBackgroundBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBannerBorderBrush}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsBannerError}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource ErrorBannerBackgroundBrush}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBannerBorderBrush}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Content="Подробнее (Диагностика)"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding ShowDiagnosticsCommand}"
+                        Visibility="{Binding IsBannerError, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Text="{Binding BannerMessage}"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           FontSize="13"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           AutomationProperties.Name="Уведомление приложения" />
+            </DockPanel>
+        </Border>
+
+        <!-- Заголовок книги и панель загрузки -->
+        <Border Grid.Row="2"
+                Margin="14,10,14,0"
+                Padding="16,12"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushLight}"
+                BorderThickness="1"
+                CornerRadius="6">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
+                    <ProgressBar Width="120"
+                                 Height="10"
+                                 IsIndeterminate="True"
+                                 VerticalAlignment="Center"
+                                 Margin="0,0,10,0"
+                                 AutomationProperties.Name="Индикатор загрузки книги" />
+                    <Button Content="Отмена"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Margin="0"
+                            Command="{Binding CancelLoadingCommand}"
+                            AutomationProperties.Name="Отменить загрузку книги" />
+                </StackPanel>
+
+                <StackPanel>
+                    <TextBlock Text="{Binding BookTitle}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               AutomationProperties.Name="Название книги" />
+                    <TextBlock Text="{Binding BookAuthors}"
+                               Margin="0,2,0,0"
+                               FontSize="13.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Visibility="{Binding BookAuthors, Converter={StaticResource NonEmptyStringToVisibility}}"
+                               AutomationProperties.Name="Авторы книги" />
+                    <TextBlock Text="{Binding BookSourceSummary}"
+                               Margin="0,3,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Виртуализированная область чтения текста книги -->
+        <Border Grid.Row="3"
+                Margin="14,10,14,10"
+                Background="{DynamicResource PaperBrush}"
+                BorderBrush="{DynamicResource BorderBrushLight}"
+                BorderThickness="1"
+                CornerRadius="6">
+            <Grid>
+                <!-- Приглашение, пока книга не открыта -->
+                <StackPanel VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                            Margin="32"
+                            Visibility="{Binding HasBook, Converter={StaticResource InverseBoolToVisibility}}">
+                    <TextBlock Text="Перетащите файл книги в это окно или нажмите «Открыть книгу»"
+                               FontSize="17"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Поддерживаемые форматы MVP: .fb2, .fb2.zip, .txt"
+                               Margin="0,8,0,0"
+                               FontSize="13.5"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="Подсказка: двойной щелчок по абзацу начинает чтение с него; Ctrl + колесо мыши меняет размер шрифта."
+                               Margin="0,6,0,0"
+                               FontSize="12.5"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+
+                <!-- Виртуализированный список текстовых блоков -->
+                <ListBox x:Name="BookBlocksListBox"
+                         ItemsSource="{Binding Blocks}"
+                         SelectedItem="{Binding SelectedBlock, Mode=TwoWay}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="16,12"
+                         Visibility="{Binding HasBook, Converter={StaticResource BoolToVisibility}}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         MouseDoubleClick="BookBlocksListBox_MouseDoubleClick"
+                         KeyDown="BookBlocksListBox_KeyDown"
+                         AutomationProperties.Name="Текст книги по абзацам"
+                         AutomationProperties.HelpText="Выберите абзац и нажмите Ctrl+Enter или дважды щёлкните, чтобы начать чтение с него">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,4" />
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibilityLabel}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="ItemBorder"
+                                                Background="Transparent"
+                                                BorderBrush="Transparent"
+                                                BorderThickness="4,0,0,0"
+                                                CornerRadius="4">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SelectedParagraphBackgroundBrush}" />
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource ActiveParagraphBackgroundBrush}" />
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource ActiveParagraphBorderBrush}" />
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:BookBlockViewModel}">
+                            <TextBlock Text="{Binding Text}"
+                                       TextWrapping="Wrap"
+                                       FontFamily="Georgia, Cambria, Segoe UI"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       FontWeight="{Binding Kind, Converter={StaticResource BlockKindToFontWeight}}"
+                                       FontStyle="{Binding Kind, Converter={StaticResource BlockKindToFontStyle}}"
+                                       Padding="{Binding Kind, Converter={StaticResource BlockKindToPadding}}">
+                                <TextBlock.FontSize>
+                                    <MultiBinding Converter="{StaticResource BlockKindAndBaseSizeToFontSize}">
+                                        <Binding Path="Kind" />
+                                        <Binding Path="DataContext.ReadingFontSize" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                    </MultiBinding>
+                                </TextBlock.FontSize>
+                                <TextBlock.LineHeight>
+                                    <MultiBinding Converter="{StaticResource BlockKindAndBaseSizeToLineHeight}">
+                                        <Binding Path="Kind" />
+                                        <Binding Path="DataContext.ReadingFontSize" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                    </MultiBinding>
+                                </TextBlock.LineHeight>
+                            </TextBlock>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Border>
+
+        <!-- Нижняя панель управления озвучиванием: кнопки, скорость, громкость -->
+        <Border Grid.Row="4"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushLight}"
+                BorderThickness="0,1,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="◄ Пред. абзац"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding PreviousBlockCommand}"
+                            ToolTip="Перейти к предыдущему абзацу (Ctrl+Вверх или Alt+Влево)"
+                            AutomationProperties.Name="Предыдущий абзац" />
+
+                    <Button Content="Читать"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding PlayCommand}"
+                            ToolTip="Начать чтение с текущего абзаца (Ctrl+Пробел)"
+                            AutomationProperties.Name="Читать книгу" />
+
+                    <Button Content="{Binding PauseResumeButtonText}"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            MinWidth="96"
+                            Command="{Binding PauseOrResumeCommand}"
+                            ToolTip="Поставить на паузу или продолжить чтение (Ctrl+Пробел)"
+                            AutomationProperties.Name="Пауза или продолжить чтение" />
+
+                    <Button Content="Стоп"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding StopCommand}"
+                            ToolTip="Остановить чтение, сохранив текущий абзац (Ctrl+Shift+S)"
+                            AutomationProperties.Name="Остановить чтение" />
+
+                    <Button Content="След. абзац ►"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Command="{Binding NextBlockCommand}"
+                            ToolTip="Перейти к следующему абзацу (Ctrl+Вниз или Alt+Вправо)"
+                            AutomationProperties.Name="Следующий абзац" />
+
+                    <Button Content="С выбранного"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Margin="6,0,0,0"
+                            Command="{Binding PlayFromSelectedCommand}"
+                            ToolTip="Начать чтение с выделенного в тексте абзаца (Ctrl+Enter)"
+                            AutomationProperties.Name="Читать с выбранного абзаца" />
+                </StackPanel>
+
+                <!-- Регулировка скорости и громкости -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Скорость:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Slider Width="115"
+                            Minimum="-10"
+                            Maximum="10"
+                            TickFrequency="1"
+                            IsSnapToTickEnabled="True"
+                            VerticalAlignment="Center"
+                            Value="{Binding SpeechRate, Mode=TwoWay}"
+                            ToolTip="Скорость речи SAPI5 (от -10 до +10)"
+                            AutomationProperties.Name="Скорость речи" />
+                    <TextBlock Text="{Binding SpeechRateLabel}"
+                               Width="28"
+                               TextAlignment="Right"
+                               VerticalAlignment="Center"
+                               Margin="4,0,14,0"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                    <TextBlock Text="Громкость:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Slider Width="115"
+                            Minimum="0"
+                            Maximum="100"
+                            TickFrequency="5"
+                            IsSnapToTickEnabled="False"
+                            VerticalAlignment="Center"
+                            Value="{Binding Volume, Mode=TwoWay}"
+                            ToolTip="Громкость синтеза речи (от 0% до 100%)"
+                            AutomationProperties.Name="Громкость речи" />
+                    <TextBlock Text="{Binding VolumeLabel}"
+                               Width="38"
+                               TextAlignment="Right"
+                               VerticalAlignment="Center"
+                               Margin="4,0,0,0"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Строка состояния и прогресс по позиции в тексте -->
+        <StatusBar Grid.Row="5"
+                   Background="{DynamicResource WindowBackgroundBrush}"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Padding="10,4">
+            <StatusBar.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                    </Grid>
+                </ItemsPanelTemplate>
+            </StatusBar.ItemsPanel>
+
+            <StatusBarItem Grid.Column="0" Margin="0,0,10,0">
+                <Border Background="{DynamicResource BadgeBackgroundBrush}" CornerRadius="4" Padding="8,2">
+                    <TextBlock Text="{Binding PlaybackState, Converter={StaticResource PlaybackStateToRussian}}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               AutomationProperties.Name="Состояние воспроизведения" />
+                </Border>
+            </StatusBarItem>
+
+            <StatusBarItem Grid.Column="1">
+                <TextBlock Text="{Binding StatusText}"
+                           FontSize="12.5"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           AutomationProperties.Name="Строка состояния" />
+            </StatusBarItem>
+
+            <StatusBarItem Grid.Column="2" Margin="12,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ProgressBar Width="120"
+                                 Height="10"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding ProgressPercent, Mode=OneWay}"
+                                 VerticalAlignment="Center"
+                                 Margin="0,0,8,0"
+                                 AutomationProperties.Name="Индикатор позиции в тексте" />
+                    <TextBlock Text="{Binding ProgressText}"
+                               FontSize="12.5"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               ToolTip="Показывает позицию по тексту книги и не является точной оценкой оставшегося времени"
+                               AutomationProperties.Name="Прогресс по позиции в тексте" />
+                </StackPanel>
+            </StatusBarItem>
+
+            <StatusBarItem Grid.Column="3">
+                <Border Background="{DynamicResource AccentBadgeBackgroundBrush}" CornerRadius="4" Padding="6,2">
+                    <TextBlock Text="{Binding ProcessBitnessBadge}"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               ToolTip="Разрядность текущего процесса приложения"
+                               AutomationProperties.Name="Разрядность процесса" />
+                </Border>
+            </StatusBarItem>
+        </StatusBar>
+    </Grid>
+</Window>

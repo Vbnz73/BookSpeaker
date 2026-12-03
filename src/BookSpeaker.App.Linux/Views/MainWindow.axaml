@@ -1,0 +1,340 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:BookSpeaker.App.Linux.ViewModels"
+        x:Class="BookSpeaker.App.Linux.Views.MainWindow"
+        x:DataType="vm:LinuxMainViewModel"
+        x:CompileBindings="False"
+        Title="BookSpeaker — 64-битная читалка книг (Linux)"
+        Icon="avares://bookspeaker/Assets/BookSpeaker.png"
+        Width="1180"
+        Height="780"
+        MinWidth="860"
+        MinHeight="560"
+        DragDrop.AllowDrop="True">
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenFileCommand}" />
+        <KeyBinding Gesture="Ctrl+Space" Command="{Binding TogglePlayPauseShortcutCommand}" />
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding PlayFromSelectedCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding StopCommand}" />
+        <KeyBinding Gesture="Ctrl+Up" Command="{Binding PreviousBlockCommand}" />
+        <KeyBinding Gesture="Ctrl+Down" Command="{Binding NextBlockCommand}" />
+        <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding IncreaseFontSizeCommand}" />
+        <KeyBinding Gesture="Ctrl+Add" Command="{Binding IncreaseFontSizeCommand}" />
+        <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding DecreaseFontSizeCommand}" />
+        <KeyBinding Gesture="Ctrl+Subtract" Command="{Binding DecreaseFontSizeCommand}" />
+        <KeyBinding Gesture="Ctrl+D0" Command="{Binding ResetFontSizeCommand}" />
+        <KeyBinding Gesture="F1" Command="{Binding ShowDiagnosticsCommand}" />
+    </Window.KeyBindings>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+
+        <!-- Верхняя панель инструментов -->
+        <Border Grid.Row="0"
+                Padding="12,10"
+                BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Content="📂 Открыть книгу"
+                            Command="{Binding OpenFileCommand}"
+                            Padding="12,6"
+                            FontWeight="SemiBold"
+                            ToolTip.Tip="Открыть .fb2, .fb2.zip или .txt (Ctrl+O)" />
+
+                    <Border Width="1" Margin="4,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+                    <TextBlock Text="Голос:" VerticalAlignment="Center" Opacity="0.8" />
+                    <ComboBox Width="280"
+                              ItemsSource="{Binding Voices}"
+                              SelectedItem="{Binding SelectedVoice, Mode=TwoWay}"
+                              ToolTip.Tip="Локальный голос Linux TTS (RHVoice, Piper, eSpeak NG)">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <Button Content="Обновить"
+                            Command="{Binding RefreshVoicesCommand}"
+                            Padding="10,6"
+                            ToolTip.Tip="Пересканировать установленные голоса RHVoice / Piper / eSpeak NG" />
+
+                    <Button Content="Тест речи"
+                            Command="{Binding SpeakTestPhraseCommand}"
+                            Padding="10,6"
+                            ToolTip.Tip="Произнести короткую тестовую фразу выбранным голосом" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Content="A−"
+                            Command="{Binding DecreaseFontSizeCommand}"
+                            Padding="9,6"
+                            ToolTip.Tip="Уменьшить шрифт (Ctrl+− или Ctrl+колесо вниз)" />
+                    <TextBlock Text="{Binding ReadingFontSizeLabel}"
+                               VerticalAlignment="Center"
+                               MinWidth="42"
+                               TextAlignment="Center"
+                               FontWeight="SemiBold" />
+                    <Button Content="A+"
+                            Command="{Binding IncreaseFontSizeCommand}"
+                            Padding="9,6"
+                            ToolTip.Tip="Увеличить шрифт (Ctrl++ или Ctrl+колесо вверх)" />
+
+                    <Button Content="{Binding ThemeButtonText}"
+                            Command="{Binding ToggleThemeCommand}"
+                            Padding="10,6"
+                            ToolTip.Tip="Переключить Светлую и Тёмную тему" />
+
+                    <Button Content="Диагностика"
+                            Command="{Binding ShowDiagnosticsCommand}"
+                            Padding="10,6"
+                            ToolTip.Tip="Диагностика среды Linux и локальных голосов (F1)" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Информационный баннер -->
+        <Border Grid.Row="1"
+                Margin="14,10,14,0"
+                Padding="12,8"
+                CornerRadius="6"
+                BorderThickness="1"
+                BorderBrush="#D97706"
+                Background="#22F59E0B"
+                IsVisible="{Binding HasBanner}">
+            <TextBlock Text="{Binding BannerMessage}" TextWrapping="Wrap" FontSize="13" />
+        </Border>
+
+        <!-- Карточка заголовка книги -->
+        <Border Grid.Row="2"
+                Margin="14,10,14,0"
+                Padding="14,10"
+                CornerRadius="6"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            VerticalAlignment="Center"
+                            IsVisible="{Binding IsLoading}">
+                    <ProgressBar Width="110" Height="10" IsIndeterminate="True" VerticalAlignment="Center" />
+                    <Button Content="Отмена" Command="{Binding CancelLoadingCommand}" Padding="10,5" />
+                </StackPanel>
+
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding BookTitle}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding BookAuthors}"
+                               FontSize="13.5"
+                               Opacity="0.8"
+                               IsVisible="{Binding HasBookAuthors}" />
+                    <TextBlock Text="{Binding BookSourceSummary}"
+                               FontSize="12"
+                               Opacity="0.7"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Основная область чтения + оглавление -->
+        <Grid Grid.Row="3" Margin="14,10,14,10" ColumnDefinitions="Auto,*">
+
+            <!-- Панель глав (видна, если в книге есть оглавление) -->
+            <Border Grid.Column="0"
+                    Width="250"
+                    Margin="0,0,10,0"
+                    CornerRadius="6"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                    Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}"
+                    IsVisible="{Binding HasChapters}">
+                <Grid RowDefinitions="Auto,*">
+                    <TextBlock Grid.Row="0"
+                               Text="Оглавление"
+                               FontWeight="SemiBold"
+                               Margin="12,10,12,6" />
+                    <ListBox Grid.Row="1"
+                             ItemsSource="{Binding Chapters}"
+                             SelectedItem="{Binding SelectedChapter, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Title}"
+                                           TextTrimming="CharacterEllipsis"
+                                           FontSize="13" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!-- Виртуализированный текст книги -->
+            <Border Grid.Column="1"
+                    CornerRadius="6"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+                <Grid>
+                    <!-- Экран приветствия -->
+                    <StackPanel VerticalAlignment="Center"
+                                HorizontalAlignment="Center"
+                                Margin="32"
+                                Spacing="8"
+                                IsVisible="{Binding !HasBook}">
+                        <TextBlock Text="Перетащите файл книги в это окно или нажмите «Открыть книгу»"
+                                   FontSize="17"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center" />
+                        <TextBlock Text="Поддерживаемые форматы: .fb2, .fb2.zip, .txt (UTF-8 / Windows-1251)"
+                                   FontSize="13.5"
+                                   Opacity="0.75"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Подсказка: двойной щелчок по абзацу начинает чтение с него; Ctrl + колесо мыши меняет размер шрифта."
+                                   FontSize="12.5"
+                                   Opacity="0.7"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Список абзацев -->
+                    <ListBox x:Name="BookBlocksListBox"
+                             ItemsSource="{Binding Blocks}"
+                             SelectedItem="{Binding SelectedBlock, Mode=TwoWay}"
+                             IsVisible="{Binding HasBook}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="14,10"
+                             DoubleTapped="BookBlocksListBox_DoubleTapped">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="6"
+                                        BorderThickness="1.5"
+                                        Margin="0,2"
+                                        Padding="{Binding ComputedPadding}"
+                                        Background="{Binding CardBackground}"
+                                        BorderBrush="{Binding CardBorderBrush}">
+                                    <TextBlock Text="{Binding DisplayText}"
+                                               TextWrapping="Wrap"
+                                               FontSize="{Binding ComputedFontSize}"
+                                               FontWeight="{Binding ComputedFontWeight}"
+                                               FontStyle="{Binding ComputedFontStyle}"
+                                               Foreground="{Binding TextForeground}" />
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Нижняя панель управления озвучиванием -->
+        <Border Grid.Row="4"
+                Padding="14,10"
+                BorderThickness="0,1,0,1"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Content="◄ Пред."
+                            Command="{Binding PreviousBlockCommand}"
+                            Padding="10,6"
+                            ToolTip.Tip="Предыдущий абзац (Ctrl+Вверх)" />
+                    <Button Content="▶ Читать"
+                            Command="{Binding PlayCommand}"
+                            Padding="14,6"
+                            FontWeight="SemiBold"
+                            ToolTip.Tip="Начать или продолжить чтение (Ctrl+Пробел)" />
+                    <Button Content="{Binding PauseResumeButtonText}"
+                            Command="{Binding PauseOrResumeCommand}"
+                            Padding="12,6" />
+                    <Button Content="■ Стоп"
+                            Command="{Binding StopCommand}"
+                            Padding="12,6"
+                            ToolTip.Tip="Остановить чтение, сохранив текущий абзац (Ctrl+Shift+S)" />
+                    <Button Content="След. ►"
+                            Command="{Binding NextBlockCommand}"
+                            Padding="10,6"
+                            ToolTip.Tip="Следующий абзац (Ctrl+Вниз)" />
+                    <Button Content="С выбранного"
+                            Command="{Binding PlayFromSelectedCommand}"
+                            Margin="6,0,0,0"
+                            Padding="12,6"
+                            ToolTip.Tip="Читать с выделенного абзаца (Ctrl+Enter)" />
+                </StackPanel>
+
+                <!-- Скорость и громкость -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="Скорость:" VerticalAlignment="Center" Opacity="0.8" />
+                    <Slider Width="110"
+                            Minimum="-10"
+                            Maximum="10"
+                            TickFrequency="1"
+                            IsSnapToTickEnabled="True"
+                            VerticalAlignment="Center"
+                            Value="{Binding SpeechRate, Mode=TwoWay}" />
+                    <TextBlock Text="{Binding SpeechRateLabel}"
+                               Width="30"
+                               TextAlignment="Right"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Margin="0,0,10,0" />
+
+                    <TextBlock Text="Громкость:" VerticalAlignment="Center" Opacity="0.8" />
+                    <Slider Width="115"
+                            Minimum="0"
+                            Maximum="100"
+                            VerticalAlignment="Center"
+                            Value="{Binding Volume, Mode=TwoWay}"
+                            ToolTip.Tip="Громкость озвучивания в реальном времени (0%–100%)" />
+                    <TextBlock Text="{Binding VolumeLabel}"
+                               Width="42"
+                               TextAlignment="Right"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Строка состояния -->
+        <Border Grid.Row="5"
+                Padding="12,5"
+                Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <Border Grid.Column="0"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        Margin="0,0,10,0"
+                        Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}">
+                    <TextBlock Text="{Binding PlaybackStateLabel}" FontSize="12" FontWeight="SemiBold" />
+                </Border>
+
+                <TextBlock Grid.Column="1"
+                           Text="{Binding StatusText}"
+                           FontSize="12.5"
+                           Opacity="0.85"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0" VerticalAlignment="Center">
+                    <ProgressBar Width="110" Height="8" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" />
+                    <TextBlock Text="{Binding ProgressText}" FontSize="12" Opacity="0.8" />
+                </StackPanel>
+
+                <Border Grid.Column="3"
+                        CornerRadius="4"
+                        Padding="6,2"
+                        Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}">
+                    <TextBlock Text="Linux x64" FontSize="11.5" FontWeight="SemiBold" />
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

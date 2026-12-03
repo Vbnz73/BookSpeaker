@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64;AnyCPU</Platforms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>bookspeaker</AssemblyName>
+    <RootNamespace>BookSpeaker.App.Linux</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>BookSpeaker</Product>
+    <Description>Нативная 64-битная читалка электронных книг с локальным озвучиванием для Linux</Description>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\BookSpeaker.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.12" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.12" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.12" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.12" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BookSpeaker.Core\BookSpeaker.Core.csproj" />
+    <ProjectReference Include="..\BookSpeaker.Formats\BookSpeaker.Formats.csproj" />
+    <ProjectReference Include="..\BookSpeaker.Speech.Linux\BookSpeaker.Speech.Linux.csproj" />
+  </ItemGroup>
+
+</Project>
