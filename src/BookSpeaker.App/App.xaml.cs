@@ -24,7 +24,7 @@ public partial class App : Application
 
         var paths = new AppPaths();
         _logger = new DiagnosticLogger(paths);
-        _logger.Info($"Запуск BookSpeaker. Разрядность процесса: {(Environment.Is64BitProcess ? "x64" : "x86")}.");
+        _logger.Info("Запуск BookSpeaker в режиме x64.");
 
         SetupExceptionHandlers();
 
@@ -34,64 +34,57 @@ public partial class App : Application
         var dialogService = new WpfDialogService();
         var themeService = new WpfThemeService();
 
-        ISpeechEngine? x64Engine = null;
-        ISpeechEngine? x86Engine = null;
-        string? x64InitError = null;
-        string x86BridgeStatus;
+        var speechEngines = new List<ISpeechEngine>();
+        string? sapiInitError = null;
+        string? speechInitError = null;
 
         try
         {
-            x64Engine = new ComSapiSpeechEngine(_logger);
-            _logger.Info("Инициализирован x64-движок речи через COM SAPI.SpVoice (поддержка Silero TTS SAPI5, Microsoft, RHVoice).");
+            var sapiEngine = new ComSapiSpeechEngine(_logger);
+            speechEngines.Add(sapiEngine);
+            _logger.Info("Initialized the native x64 COM SAPI5 engine.");
         }
         catch (Exception comEx)
         {
-            _logger.Warning($"COM SAPI.SpVoice (x64) не удалось инициализировать ({comEx.Message}). Пробуем запасной System.Speech.");
+            _logger.Warning($"COM SAPI.SpVoice could not be initialized ({comEx.Message}); trying System.Speech.");
             try
             {
-                x64Engine = new SapiSpeechEngine();
-                _logger.Info("Инициализирован запасной x64-движок речи System.Speech.");
+                speechEngines.Add(new SapiSpeechEngine());
+                _logger.Info("Initialized the fallback System.Speech engine.");
             }
             catch (Exception fallbackEx)
             {
-                x64InitError = $"Ошибка инициализации x64 SAPI5 (COM: {comEx.Message}; System.Speech: {fallbackEx.Message})";
-                _logger.Error(x64InitError, fallbackEx);
+                sapiInitError = $"SAPI5 initialization failed (COM: {comEx.Message}; System.Speech: {fallbackEx.Message})";
+                _logger.Error(sapiInitError, fallbackEx);
             }
         }
 
-        var x86HostPath = X86SpeechHostLocator.FindHostExecutable();
-        if (string.IsNullOrWhiteSpace(x86HostPath))
+        try
         {
-            x86BridgeStatus = "Не найден файл BookSpeaker.SpeechHost.x86.exe (соберите решение BookSpeaker.sln для поддержки 32-разрядных голосов).";
-            _logger.Warning(x86BridgeStatus);
+            var piperEngine = PiperSpeechEngine.TryCreateDefault(paths, _logger);
+            if (piperEngine is not null)
+            {
+                speechEngines.Add(piperEngine);
+                _logger.Info("Initialized the bundled Piper engine with Mari and Dedok voices.");
+            }
         }
-        else
+        catch (Exception ex)
         {
-            try
-            {
-                x86Engine = new X86SpeechEngineClient(x86HostPath, _logger);
-                x86BridgeStatus = $"Активен ({x86HostPath})";
-            }
-            catch (Exception ex)
-            {
-                x86BridgeStatus = $"Ошибка запуска x86-посредника: {ex.Message}";
-                _logger.Error(x86BridgeStatus, ex);
-                x86Engine = null;
-            }
+            _logger.Error($"Piper engine initialization failed: {ex.Message}", ex);
         }
 
         ISpeechEngine? speechEngine = null;
         ISpeechPlaybackController? playbackController = null;
-        string? speechInitError = null;
 
-        if (x64Engine is not null || x86Engine is not null)
+        if (speechEngines.Count > 0)
         {
-            speechEngine = new CompositeSpeechEngine(x64Engine, x86Engine, _logger);
+            speechEngine = new CompositeSpeechEngine(speechEngines, _logger);
             playbackController = new SpeechPlaybackController(speechEngine, _logger);
         }
         else
         {
-            speechInitError = x64InitError ?? "Не удалось инициализировать ни x64, ни x86 SAPI5-синтезатор речи.";
+            speechInitError = sapiInitError
+                ?? "No speech engine is available. Install the Piper runtime or a SAPI5 voice.";
         }
 
         _mainViewModel = new MainViewModel(
@@ -104,8 +97,7 @@ public partial class App : Application
             dispatcherService,
             dialogService,
             themeService,
-            speechInitError,
-            x86BridgeStatus);
+            speechInitError);
 
         var mainWindow = new MainWindow(_mainViewModel);
         MainWindow = mainWindow;

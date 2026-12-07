@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using BookSpeaker.App.ViewModels;
 
 namespace BookSpeaker.App.Views;
@@ -18,6 +21,7 @@ public partial class MainWindow : Window
 
         _viewModel.ScrollToBlockRequested += OnScrollToBlockRequested;
         _viewModel.SettingsLoaded += OnSettingsLoaded;
+        _viewModel.SearchMatchSelected += OnSearchMatchSelected;
     }
 
     private void OnSettingsLoaded(object? sender, EventArgs e)
@@ -28,12 +32,21 @@ public partial class MainWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         await _viewModel.InitializeAsync();
+
+        if (!_viewModel.CurrentSettings.HasCompletedFirstRun)
+        {
+            var wizard = new FirstRunWizardWindow(_viewModel) { Owner = this };
+            wizard.ShowDialog();
+            // Закрытие крестиком и кнопка «Пропустить» тоже считаются завершением знакомства.
+            _viewModel.MarkFirstRunCompleted();
+        }
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         _viewModel.ScrollToBlockRequested -= OnScrollToBlockRequested;
         _viewModel.SettingsLoaded -= OnSettingsLoaded;
+        _viewModel.SearchMatchSelected -= OnSearchMatchSelected;
 
         var isMaximized = WindowState == WindowState.Maximized;
         var bounds = isMaximized ? RestoreBounds : new Rect(Left, Top, Width, Height);
@@ -77,6 +90,92 @@ public partial class MainWindow : Window
         {
             WindowState = WindowState.Maximized;
         }
+    }
+
+    private void BookmarksButton_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new BookmarkManagerWindow(_viewModel) { Owner = this };
+        window.ShowDialog();
+    }
+
+    private void HelpButton_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new HelpWindow { Owner = this };
+        window.ShowDialog();
+    }
+
+    private void FirstRunHelp_Click(object sender, RoutedEventArgs e)
+    {
+        var wizard = new FirstRunWizardWindow(_viewModel) { Owner = this };
+        wizard.ShowDialog();
+        _viewModel.MarkFirstRunCompleted();
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            HelpButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+    }
+
+    private void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            var command = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift
+                ? _viewModel.FindPreviousCommand
+                : _viewModel.FindNextCommand;
+            if (command.CanExecute(null))
+                command.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnSearchMatchSelected(object? sender, BookSpeaker.Core.Text.BookTextSearchMatch match)
+    {
+        if (match.BlockIndex < 0 || match.BlockIndex >= _viewModel.Blocks.Count)
+            return;
+
+        var item = _viewModel.Blocks[match.BlockIndex];
+        BookBlocksListBox.ScrollIntoView(item);
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (BookBlocksListBox.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container)
+                return;
+
+            var textBox = FindVisualChild<TextBox>(container);
+            if (textBox is null)
+                return;
+
+            textBox.Focus();
+            textBox.Select(match.CharacterIndex, match.Length);
+        }));
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typed)
+                return typed;
+
+            var nested = FindVisualChild<T>(child);
+            if (nested is not null)
+                return nested;
+        }
+        return null;
     }
 
     private void OnScrollToBlockRequested(object? sender, int blockIndex)

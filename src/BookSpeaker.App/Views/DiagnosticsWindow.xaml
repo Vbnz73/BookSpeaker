@@ -1,7 +1,7 @@
 <Window x:Class="BookSpeaker.App.Views.DiagnosticsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Диагностика BookSpeaker и SAPI5"
+        Title="Диагностика BookSpeaker"
         Icon="pack://application:,,,/Assets/BookSpeaker.ico"
         Width="700"
         Height="540"
@@ -23,7 +23,7 @@
                        FontSize="17"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text="Версия приложения, разрядность процесса, статус x86-посредника и список установленных SAPI5-голосов."
+            <TextBlock Text="Версия приложения, разрядность процесса, доступные речевые движки и список голосов."
                        Margin="0,4,0,0"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}" />

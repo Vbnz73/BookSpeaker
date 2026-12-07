@@ -11,10 +11,19 @@
 
   <ItemGroup>
     <PackageReference Include="System.Speech" Version="10.0.0" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\BookSpeaker.Core\BookSpeaker.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+
+    <Content Include="Assets\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+      <Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
 </Project>

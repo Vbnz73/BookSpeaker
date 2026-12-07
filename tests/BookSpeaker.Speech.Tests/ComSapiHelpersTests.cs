@@ -34,7 +34,7 @@ public sealed class ComSapiHelpersTests
     }
 
     [Fact]
-    public void DiagnosticsReport_IncludesSileroAndComSapiSummary()
+    public void DiagnosticsReport_IncludesSapiAndSileroSummary()
     {
         var voices = new[]
         {
@@ -63,14 +63,13 @@ public sealed class ComSapiHelpersTests
             @"C:\Users\Test\AppData\Local\BookSpeaker\settings.json",
             @"C:\Users\Test\AppData\Local\BookSpeaker\logs",
             voices,
-            speechInitError: null,
-            x86BridgeStatus: "Активен");
+            speechInitError: null);
 
         var report = snapshot.ToFormattedReport();
 
-        Assert.Contains("COM SAPI.SpVoice", report);
-        Assert.Contains("Silero: 1", report);
-        Assert.Contains("Aidar (Russian) [x64]", report);
-        Assert.Contains("Microsoft Irina Desktop [x64]", report);
+        Assert.Contains("SAPI5: 2", report);
+        Assert.Contains("Silero SAPI5: 1", report);
+        Assert.Contains("Aidar (Russian) [SAPI5/x64]", report);
+        Assert.Contains("Microsoft Irina Desktop [SAPI5/x64]", report);
     }
 }

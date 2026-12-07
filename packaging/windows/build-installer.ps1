@@ -1,0 +1,38 @@
+param(
+    [string]$RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+)
+
+$ErrorActionPreference = 'Stop'
+
+$BuildDirectory = Join-Path $RepositoryRoot 'build'
+$StageDirectory = Join-Path $BuildDirectory 'stage'
+$Compiler = Join-Path $BuildDirectory 'InnoSetup\ISCC.exe'
+$InstallerScript = Join-Path $PSScriptRoot 'BookSpeaker.iss'
+$VoiceClearanceMarker = Join-Path $StageDirectory 'licenses\VOICE_MODELS_CLEARED.txt'
+
+if (-not (Test-Path $Compiler)) {
+    throw "Inno Setup compiler not found: $Compiler"
+}
+if (-not (Test-Path (Join-Path $StageDirectory 'app\BookSpeaker.exe'))) {
+    throw "Stage not found. Run prepare-stage.ps1 first."
+}
+if (-not (Test-Path (Join-Path $StageDirectory 'piper-runtime\python.exe'))) {
+    throw "Portable Python runtime missing from stage."
+}
+if (-not (Test-Path (Join-Path $StageDirectory 'piper-voices\voices.json'))) {
+    throw "Piper voices missing from stage."
+}
+if (-not (Test-Path $VoiceClearanceMarker)) {
+    throw @'
+Voice model redistribution is not cleared yet.
+Before building the installer, add VOICE_MODELS_CLEARED.txt only after receiving
+per-voice MODEL_CARD files or written permission for both Mari and Dedok models.
+'@
+}
+
+Write-Host 'Compiling BookSpeaker Windows x64 installer...'
+& $Compiler "/DStageDir=$StageDirectory" $InstallerScript
+if ($LASTEXITCODE -ne 0) {
+    throw "Inno Setup failed with exit code $LASTEXITCODE"
+}
+Write-Host "Installer output: $(Join-Path $BuildDirectory 'dist')"

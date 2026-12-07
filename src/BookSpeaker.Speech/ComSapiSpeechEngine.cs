@@ -485,7 +485,7 @@ public sealed class ComSapiSpeechEngine : ISpeechEngine
         _tokensByName.Clear();
         _tokensById.Clear();
 
-        var architecture = Environment.Is64BitProcess ? "x64" : "x86";
+        const string architecture = "x64";
         var grouped = new List<(int GroupOrder, VoiceDescriptor Voice)>();
 
         dynamic voiceTokens = _voice.GetVoices();

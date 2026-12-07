@@ -14,41 +14,36 @@ public sealed record DiagnosticsSnapshot(
     string SettingsPath,
     string LogsDirectory,
     IReadOnlyList<VoiceDescriptor> Voices,
-    string? SpeechInitializationError,
-    string? X86BridgeStatus = null)
+    string? SpeechInitializationError)
 {
     public string ToFormattedReport()
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Приложение: BookSpeaker {AppVersion}");
-        sb.AppendLine($"Разрядность процесса: {(Is64BitProcess ? "x64 (64-разрядный)" : "x86 (32-разрядный)")} [{ProcessArchitecture}]");
+        sb.AppendLine($"Разрядность процесса: x64 (64-разрядный) [{ProcessArchitecture}]");
         sb.AppendLine($"Среда выполнения: {FrameworkDescription}");
         sb.AppendLine($"Операционная система: {OsDescription}");
         sb.AppendLine($"Файл настроек: {SettingsPath}");
         sb.AppendLine($"Папка логов: {LogsDirectory}");
-        if (!string.IsNullOrWhiteSpace(X86BridgeStatus))
-        {
-            sb.AppendLine($"32-разрядный посредник SAPI5 (x86): {X86BridgeStatus}");
-        }
         sb.AppendLine();
 
         if (!string.IsNullOrWhiteSpace(SpeechInitializationError))
         {
-            sb.AppendLine("Ошибка инициализации SAPI5:");
+            sb.AppendLine("Ошибка инициализации речевых движков:");
             sb.AppendLine(SpeechInitializationError);
             sb.AppendLine();
         }
 
-        var x64Count = Voices.Count(v => string.Equals(v.Architecture, "x64", StringComparison.OrdinalIgnoreCase));
-        var x86Count = Voices.Count(v => string.Equals(v.Architecture, "x86", StringComparison.OrdinalIgnoreCase));
+        var piperCount = Voices.Count(v => string.Equals(v.Engine, "Piper", StringComparison.OrdinalIgnoreCase));
+        var sapiCount = Voices.Count(v => string.Equals(v.Engine, "SAPI5", StringComparison.OrdinalIgnoreCase));
         var sileroCount = Voices.Count(v =>
             v.Id.Contains(@"TokenEnums\SileroTTS", StringComparison.OrdinalIgnoreCase)
             || v.Description.Contains("Silero", StringComparison.OrdinalIgnoreCase));
-        sb.AppendLine($"Движок SAPI5: COM SAPI.SpVoice (совместим с Silero TTS SAPI5, Microsoft, RHVoice)");
-        sb.AppendLine($"Доступные голоса SAPI5: всего {Voices.Count} (x64: {x64Count}, x86: {x86Count}, Silero: {sileroCount}):");
+
+        sb.AppendLine($"Доступные голоса: всего {Voices.Count} (Piper: {piperCount}, SAPI5: {sapiCount}, Silero SAPI5: {sileroCount}):");
         if (Voices.Count == 0)
         {
-            sb.AppendLine("  (подходящие SAPI5-голоса не обнаружены)");
+            sb.AppendLine("  (речевые голоса не обнаружены)");
             sb.AppendLine();
             sb.AppendLine(SapiDiagnostics.NoVoicesInstruction);
         }
@@ -56,12 +51,10 @@ public sealed record DiagnosticsSnapshot(
         {
             for (var i = 0; i < Voices.Count; i++)
             {
-                var v = Voices[i];
-                sb.AppendLine($"  {i + 1}. {v.Name} [{v.Architecture}] | Язык: {v.CultureName} | Пол: {v.Gender} | Возраст: {v.Age}");
-                if (!string.IsNullOrWhiteSpace(v.Description))
-                {
-                    sb.AppendLine($"     Описание: {v.Description}");
-                }
+                var voice = Voices[i];
+                sb.AppendLine($"  {i + 1}. {voice.Name} [{voice.Engine}/{voice.Architecture}] | Язык: {voice.CultureName} | Пол: {voice.Gender} | Возраст: {voice.Age}");
+                if (!string.IsNullOrWhiteSpace(voice.Description))
+                    sb.AppendLine($"     Описание: {voice.Description}");
             }
         }
 
@@ -70,7 +63,7 @@ public sealed record DiagnosticsSnapshot(
 }
 
 /// <summary>
-/// Сбор диагностических сведений о среде выполнения и доступных голосах SAPI5.
+/// Собирает диагностические сведения о речевых движках и среде выполнения.
 /// </summary>
 public static class SapiDiagnostics
 {
@@ -78,24 +71,20 @@ public static class SapiDiagnostics
         "Проверка озвучивания BookSpeaker. Приложение работает в шестидесятичетырёхразрядном режиме.";
 
     public const string NoVoicesInstruction =
-        "Подходящие голоса SAPI5 не найдены.\n\n" +
-        "BookSpeaker работает как 64-битное приложение (x64) через прямой COM SAPI.SpVoice и поддерживает " +
-        "64-разрядные голоса SAPI5 (включая Silero TTS SAPI5: Aidar, Baya, Kseniya, Eugene, Xenia, Microsoft, RHVoice), " +
-        "а также 32-разрядные (x86) голоса SAPI5 через встроенный процесс-посредник BookSpeaker.SpeechHost.x86.\n" +
-        "Голоса Windows OneCore и Microsoft Speech Platform не являются SAPI5-голосами автоматически.\n\n" +
-        "Что сделать:\n" +
-        "1. Установите SAPI5-движок синтеза речи, например Silero TTS SAPI5 (Aidar, Baya, Kseniya, Eugene, Xenia) или RHVoice SAPI5.\n" +
-        "2. Убедитесь, что рядом с BookSpeaker.exe находится папка x86-host\\BookSpeaker.SpeechHost.x86.exe (для 32-разрядных голосов).\n" +
+        "Речевые голоса не найдены.\n\n" +
+        "BookSpeaker поддерживает встроенные голоса Piper Mari и Дедок, а также установленные 64-разрядные голоса SAPI5.\n\n" +
+        "Что проверить:\n" +
+        "1. Убедитесь, что установлен Piper runtime (для голосов Mari и Дедок).\n" +
+        "2. Если используете SAPI5, установите совместимый 64-разрядный речевой движок.\n" +
         "3. Нажмите «Обновить» или перезапустите BookSpeaker.\n" +
-        "4. Редактировать системный реестр Windows вручную не требуется.";
+        "4. Подробности смотрите в диагностическом отчёте.";
 
     public static DiagnosticsSnapshot Collect(
         Assembly entryAssembly,
         string settingsPath,
         string logsDirectory,
         IReadOnlyList<VoiceDescriptor> voices,
-        string? speechInitError,
-        string? x86BridgeStatus = null)
+        string? speechInitError)
     {
         var version = entryAssembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
@@ -111,7 +100,6 @@ public static class SapiDiagnostics
             SettingsPath: settingsPath,
             LogsDirectory: logsDirectory,
             Voices: voices,
-            SpeechInitializationError: speechInitError,
-            X86BridgeStatus: x86BridgeStatus);
+            SpeechInitializationError: speechInitError);
     }
 }

@@ -49,12 +49,13 @@ internal sealed class FakeSpeechEngine : ISpeechEngine
 
     public void SelectVoice(string voiceName)
     {
-        if (!_voices.Any(v => string.Equals(v.Name, voiceName, StringComparison.OrdinalIgnoreCase)))
-        {
+        var voice = _voices.FirstOrDefault(v =>
+            string.Equals(v.Id, voiceName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v.Name, voiceName, StringComparison.OrdinalIgnoreCase));
+        if (voice is null)
             throw new ArgumentException($"Голос «{voiceName}» не найден.", nameof(voiceName));
-        }
 
-        CurrentVoiceName = voiceName;
+        CurrentVoiceName = voice.Name;
     }
 
     public SpeechPromptToken SpeakAsync(string text, long sessionId, int blockIndex, int chunkIndex)

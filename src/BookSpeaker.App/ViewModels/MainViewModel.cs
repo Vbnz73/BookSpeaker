@@ -7,6 +7,7 @@ using BookSpeaker.Core.Models;
 using BookSpeaker.Core.Services;
 using BookSpeaker.Core.Speech;
 using BookSpeaker.Core.Storage;
+using BookSpeaker.Core.Text;
 using BookSpeaker.Formats;
 using BookSpeaker.Speech;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -28,7 +29,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly IDispatcherService _dispatcher;
     private readonly IDialogService _dialogService;
     private readonly IThemeService _themeService;
-    private readonly string? _x86BridgeStatus;
 
     private AppSettings _settings = new();
     private BookDocument? _currentDocument;
@@ -57,6 +57,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string? _bannerMessage;
     private bool _isBannerError;
     private string? _speechInitError;
+    private string _searchQuery = string.Empty;
+    private IReadOnlyList<BookTextSearchMatch> _searchMatches = Array.Empty<BookTextSearchMatch>();
+    private int _currentSearchMatchIndex = -1;
+    private BookmarkViewModel? _selectedBookmark;
+    private readonly IBookmarkStore _bookmarkStore;
 
     public MainViewModel(
         IBookLoader bookLoader,
@@ -68,22 +73,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         IDispatcherService dispatcher,
         IDialogService dialogService,
         IThemeService themeService,
-        string? speechInitError = null,
-        string? x86BridgeStatus = null)
+        string? speechInitError = null)
     {
         _bookLoader = bookLoader ?? throw new ArgumentNullException(nameof(bookLoader));
         _speechEngine = speechEngine;
         _playbackController = playbackController;
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
+        _bookmarkStore = new JsonBookmarkStore(paths);
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
         _themeService = themeService ?? throw new ArgumentNullException(nameof(themeService));
         _speechInitError = speechInitError;
-        _x86BridgeStatus = x86BridgeStatus;
 
         Blocks = new ObservableCollection<BookBlockViewModel>();
+        Bookmarks = new ObservableCollection<BookmarkViewModel>();
         Chapters = new ObservableCollection<BookChapter>();
         Voices = new ObservableCollection<VoiceDescriptor>();
 
@@ -103,6 +108,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         IncreaseFontSizeCommand = new RelayCommand(() => AdjustFontSize(1));
         DecreaseFontSizeCommand = new RelayCommand(() => AdjustFontSize(-1));
         ResetFontSizeCommand = new RelayCommand(() => ReadingFontSize = 16.0);
+        FindNextCommand = new RelayCommand(ExecuteFindNext, () => _searchMatches.Count > 0);
+        FindPreviousCommand = new RelayCommand(ExecuteFindPrevious, () => _searchMatches.Count > 0);
 
         if (_playbackController is not null)
         {
@@ -113,8 +120,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public event EventHandler<int>? ScrollToBlockRequested;
     public event EventHandler? SettingsLoaded;
+    public event EventHandler<BookTextSearchMatch>? SearchMatchSelected;
 
     public ObservableCollection<BookBlockViewModel> Blocks { get; }
+    public ObservableCollection<BookmarkViewModel> Bookmarks { get; }
+
+    public BookmarkViewModel? SelectedBookmark
+    {
+        get => _selectedBookmark;
+        set => SetProperty(ref _selectedBookmark, value);
+    }
+
+    public bool HasBookmarks => Bookmarks.Count > 0;
     public ObservableCollection<BookChapter> Chapters { get; }
     public ObservableCollection<VoiceDescriptor> Voices { get; }
 
@@ -134,10 +151,45 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public IRelayCommand IncreaseFontSizeCommand { get; }
     public IRelayCommand DecreaseFontSizeCommand { get; }
     public IRelayCommand ResetFontSizeCommand { get; }
+    public IRelayCommand FindNextCommand { get; }
+    public IRelayCommand FindPreviousCommand { get; }
+
+    public string SearchQuery
+    {
+        get => _searchQuery;
+        set
+        {
+            if (SetProperty(ref _searchQuery, value ?? string.Empty))
+                RebuildSearchMatches();
+        }
+    }
+
+    public string SearchResultText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(SearchQuery))
+                return string.Empty;
+            if (_searchMatches.Count == 0)
+                return "\u0421\u043e\u0432\u043f\u0430\u0434\u0435\u043d\u0438\u0439 \u043d\u0435\u0442";
+            return _currentSearchMatchIndex < 0
+                ? $"\u041d\u0430\u0439\u0434\u0435\u043d\u043e: {_searchMatches.Count}"
+                : $"{_currentSearchMatchIndex + 1} \u0438\u0437 {_searchMatches.Count}";
+        }
+    }
 
     public AppSettings CurrentSettings => _settings;
 
-    public string ProcessBitnessBadge => Environment.Is64BitProcess ? "x64" : "x86";
+    public void MarkFirstRunCompleted()
+    {
+        if (_settings.HasCompletedFirstRun)
+            return;
+
+        _settings.HasCompletedFirstRun = true;
+        SaveSettingsInBackground();
+    }
+
+    public string ProcessBitnessBadge => "x64";
 
     public bool HasBook => _currentDocument is not null && Blocks.Count > 0;
 
@@ -239,9 +291,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            _playbackController.SetVoice(value.Name);
+            _playbackController.SetVoice(value.Id);
+            _settings.SelectedVoiceId = value.Id;
             _settings.SelectedVoiceName = value.Name;
-            _logger.Info($"Выбран голос SAPI5: {value.Name} ({value.CultureName}).");
+            _logger.Info($"Выбран голос {value.Engine}: {value.Name} ({value.CultureName}).");
             SaveSettingsInBackground();
         }
     }
@@ -442,7 +495,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             ReadingFontSize = _settings.ReadingFontSize;
             ApplyTheme(string.Equals(_settings.Theme, "Dark", StringComparison.OrdinalIgnoreCase), saveSettings: false);
 
-            LoadVoicesInternal(_settings.SelectedVoiceName);
+            LoadVoicesInternal(_settings.SelectedVoiceId ?? _settings.SelectedVoiceName);
 
             if (_playbackController is not null)
             {
@@ -450,7 +503,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 _playbackController.SetVolume(Volume);
                 if (SelectedVoice is not null)
                 {
-                    _playbackController.SetVoice(SelectedVoice.Name);
+                    _playbackController.SetVoice(SelectedVoice.Id);
                 }
             }
         }
@@ -660,6 +713,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(HasBook));
         OnPropertyChanged(nameof(HasChapters));
+        RebuildSearchMatches();
+        Bookmarks.Clear();
+        SelectedBookmark = null;
+        OnPropertyChanged(nameof(HasBookmarks));
+        _ = LoadBookmarksAsync(document);
 
         // Загружаем документ в контроллер с сохранённым абзацем — озвучивание НЕ запускаем автоматически!
         _playbackController?.LoadDocument(document, restoredBlockIndex);
@@ -693,6 +751,148 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _logger.Info($"Открыта книга: формат={Path.GetExtension(document.SourcePath)}, блоков={document.Blocks.Count}, стартовый блок={restoredBlockIndex}.");
     }
 
+    private void RebuildSearchMatches()
+    {
+        _searchMatches = _currentDocument is null || string.IsNullOrWhiteSpace(SearchQuery)
+            ? Array.Empty<BookTextSearchMatch>()
+            : BookTextSearch.Find(_currentDocument, SearchQuery);
+        _currentSearchMatchIndex = -1;
+        OnPropertyChanged(nameof(SearchResultText));
+        FindNextCommand.NotifyCanExecuteChanged();
+        FindPreviousCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ExecuteFindNext()
+    {
+        NavigateToSearchMatch(BookTextSearch.FindNext(_searchMatches, _currentSearchMatchIndex));
+    }
+
+    private void ExecuteFindPrevious()
+    {
+        NavigateToSearchMatch(BookTextSearch.FindPrevious(_searchMatches, _currentSearchMatchIndex));
+    }
+
+    private void NavigateToSearchMatch(BookTextSearchMatch? match)
+    {
+        if (match is null || match.BlockIndex < 0 || match.BlockIndex >= Blocks.Count)
+            return;
+
+        _currentSearchMatchIndex = Array.IndexOf(_searchMatches.ToArray(), match);
+        SelectedBlock = Blocks[match.BlockIndex];
+        OnPropertyChanged(nameof(SearchResultText));
+        // Search highlights text only; it does not change the playback position.
+        SearchMatchSelected?.Invoke(this, match);
+    }
+
+    private async Task LoadBookmarksAsync(BookDocument document)
+    {
+        try
+        {
+            var saved = await _bookmarkStore.LoadForBookAsync(document.GetStorageKey()).ConfigureAwait(false);
+            var items = saved.Select(bookmark =>
+            {
+                var resolution = BookmarkAnchorResolver.Resolve(document, bookmark);
+                return new BookmarkViewModel(bookmark, resolution.BlockIndex, resolution.Message);
+            }).ToArray();
+
+            _dispatcher.Post(() =>
+            {
+                if (_disposed || _currentDocument is null
+                    || !string.Equals(_currentDocument.GetStorageKey(), document.GetStorageKey(), StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                Bookmarks.Clear();
+                foreach (var item in items)
+                    Bookmarks.Add(item);
+                OnPropertyChanged(nameof(HasBookmarks));
+                if (Bookmarks.Count > 0)
+                    SelectedBookmark = Bookmarks[0];
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0437\u0430\u043a\u043b\u0430\u0434\u043a\u0438: {ex.Message}");
+        }
+    }
+
+    public BookmarkViewModel? CreateBookmark(string title, string? note)
+    {
+        if (_currentDocument is null || Blocks.Count == 0 || string.IsNullOrWhiteSpace(title))
+            return null;
+
+        var blockIndex = SelectedBlock?.Index ?? ActiveBlockIndex;
+        if (blockIndex < 0 || blockIndex >= _currentDocument.Blocks.Count)
+            blockIndex = 0;
+
+        var bookmark = BookBookmark.Create(_currentDocument, blockIndex, title, note);
+        var resolution = BookmarkAnchorResolver.Resolve(_currentDocument, bookmark);
+        var item = new BookmarkViewModel(bookmark, resolution.BlockIndex, resolution.Message);
+        Bookmarks.Add(item);
+        SelectedBookmark = item;
+        OnPropertyChanged(nameof(HasBookmarks));
+        SaveBookmarksInBackground();
+        return item;
+    }
+
+    public void UpdateBookmark(BookmarkViewModel? item, string title, string? note)
+    {
+        if (item is null || !Bookmarks.Contains(item) || string.IsNullOrWhiteSpace(title))
+            return;
+
+        var updated = item.Bookmark with
+        {
+            Title = title.Trim(),
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim()
+        };
+        var resolution = _currentDocument is null
+            ? new BookmarkResolution(null, false, "Book is not open.")
+            : BookmarkAnchorResolver.Resolve(_currentDocument, updated);
+        item.UpdateBookmark(updated, resolution.BlockIndex, resolution.Message);
+        SaveBookmarksInBackground();
+    }
+
+    public void DeleteBookmark(BookmarkViewModel? item)
+    {
+        if (item is null || !Bookmarks.Remove(item))
+            return;
+
+        if (ReferenceEquals(SelectedBookmark, item))
+            SelectedBookmark = Bookmarks.FirstOrDefault();
+        OnPropertyChanged(nameof(HasBookmarks));
+        SaveBookmarksInBackground();
+    }
+
+    public void NavigateToBookmark(BookmarkViewModel? item)
+    {
+        if (item?.ResolvedBlockIndex is not int blockIndex
+            || blockIndex < 0 || blockIndex >= Blocks.Count)
+            return;
+
+        // Bookmark navigation does not alter playback state or start speech.
+        SelectedBlock = Blocks[blockIndex];
+        ScrollToBlockRequested?.Invoke(this, blockIndex);
+    }
+
+    private void SaveBookmarksInBackground()
+    {
+        if (_currentDocument is null)
+            return;
+
+        var storageKey = _currentDocument.GetStorageKey();
+        var snapshot = Bookmarks.Select(item => item.Bookmark).ToArray();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _bookmarkStore.SaveForBookAsync(storageKey, snapshot).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning($"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0437\u0430\u043a\u043b\u0430\u0434\u043a\u0438: {ex.Message}");
+            }
+        });
+    }
+
     private void LoadVoicesInternal(string? preferredVoiceName)
     {
         Voices.Clear();
@@ -717,7 +917,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            _speechInitError = $"Не удалось получить список голосов SAPI5: {ex.Message}";
+            _speechInitError = $"Не удалось получить список речевых голосов: {ex.Message}";
             _logger.Error(_speechInitError, ex);
         }
 
@@ -735,6 +935,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             // Для Silero CIS-голосов LCID 0x419 (ru-RU) ставится и нерусским голосам,
             // поэтому сначала ищем явный русский голос Silero «(Russian)».
+            match ??= Voices.FirstOrDefault(v =>
+                string.Equals(v.Engine, "Piper", StringComparison.OrdinalIgnoreCase)
+                && v.Id.Contains("mari", StringComparison.OrdinalIgnoreCase));
+
             match ??= Voices.FirstOrDefault(v =>
                 (v.Id.Contains(@"TokenEnums\SileroTTS", StringComparison.OrdinalIgnoreCase)
                     || v.Description.Contains("Silero", StringComparison.OrdinalIgnoreCase))
@@ -767,7 +971,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Voices.Count == 0)
         {
             BannerMessage =
-                "Подходящие голоса SAPI5 не найдены. Установите SAPI5-движок (например, Silero TTS SAPI5 или RHVoice SAPI5) и нажмите «Обновить». Подробности — в окне «Диагностика».";
+                "Речевые голоса не найдены. Проверьте установку Piper или SAPI5 и нажмите «Обновить». Подробности — в окне «Диагностика».";
             IsBannerError = true;
             return;
         }
@@ -924,14 +1128,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void ExecuteRefreshVoices()
     {
-        var previousName = SelectedVoice?.Name ?? _settings.SelectedVoiceName;
+        var previousName = SelectedVoice?.Id ?? _settings.SelectedVoiceId ?? _settings.SelectedVoiceName;
         _isInitializing = true;
         try
         {
             LoadVoicesInternal(previousName);
             if (_playbackController is not null && SelectedVoice is not null)
             {
-                _playbackController.SetVoice(SelectedVoice.Name);
+                _playbackController.SetVoice(SelectedVoice.Id);
             }
         }
         finally
@@ -941,8 +1145,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         StatusText = Voices.Count > 0
-            ? $"Обновлён список голосов SAPI5: найдено {Voices.Count}."
-            : "Подходящие x64-голоса SAPI5 не найдены.";
+            ? $"Обновлён список голосов: найдено {Voices.Count}."
+            : "Речевые голоса не найдены.";
     }
 
     private void ExecuteShowDiagnostics()
@@ -952,8 +1156,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _paths.SettingsFilePath,
             _paths.LogsDirectory,
             Voices.ToList(),
-            _speechInitError,
-            _x86BridgeStatus);
+            _speechInitError);
 
         _dialogService.ShowDiagnostics(snapshot);
     }
@@ -1145,6 +1348,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _settings.Volume = Volume;
             _settings.ReadingFontSize = ReadingFontSize;
             _settings.Theme = IsDarkTheme ? "Dark" : "Light";
+            _settings.SelectedVoiceId = SelectedVoice?.Id ?? _settings.SelectedVoiceId;
             _settings.SelectedVoiceName = SelectedVoice?.Name ?? _settings.SelectedVoiceName;
 
             if (_currentDocument is not null && ActiveBlockIndex >= 0)
@@ -1164,7 +1368,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private static AppSettings CloneSettings(AppSettings source) =>
         new()
         {
+            SelectedVoiceId = source.SelectedVoiceId,
             SelectedVoiceName = source.SelectedVoiceName,
+            HasCompletedFirstRun = source.HasCompletedFirstRun,
             SpeechRate = source.SpeechRate,
             Volume = source.Volume,
             LastBookPath = source.LastBookPath,

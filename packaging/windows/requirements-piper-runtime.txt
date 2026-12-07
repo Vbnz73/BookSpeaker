@@ -1,0 +1,8 @@
+# Зафиксированные версии для Windows x64 portable runtime (Python 3.12.10)
+piper-tts==1.8.0
+numpy==2.5.5
+onnxruntime==1.32.0
+pathvalidate==3.3.1
+flatbuffers==25.12.19
+packaging==26.4
+protobuf==7.36.2

@@ -1,4 +1,5 @@
 using BookSpeaker.Core.Models;
+using BookSpeaker.Core.Speech;
 using Xunit;
 
 namespace BookSpeaker.Speech.Tests;
@@ -6,61 +7,52 @@ namespace BookSpeaker.Speech.Tests;
 public sealed class CompositeSpeechEngineTests
 {
     [Fact]
-    public void GetInstalledVoices_CombinesX64AndX86AndDeduplicatesPreferringX64()
+    public void GetInstalledVoices_CombinesSapiAndPiperWithoutDeduplicatingSameName()
     {
-        using var x64 = new FakeSpeechEngine(
+        using var sapi = new FakeSpeechEngine(
         [
-            new VoiceDescriptor("irina", "Microsoft Irina Desktop", "ru-RU", "Female", "Adult", "x64", true, "x64"),
-            new VoiceDescriptor("zira", "Microsoft Zira Desktop", "en-US", "Female", "Adult", "x64", true, "x64")
+            new VoiceDescriptor("sapi:irina", "Irina", "ru-RU", "Female", "Adult", "SAPI5 voice", true, "x64", "SAPI5")
+        ]);
+        using var piper = new FakeSpeechEngine(
+        [
+            new VoiceDescriptor("piper:irina", "Irina", "ru-RU", "Female", "Adult", "Piper voice", true, "x64", "Piper"),
+            new VoiceDescriptor("piper:mari", "Mari", "ru-RU", "Female", "Adult", "Mari", true, "x64", "Piper"),
+            new VoiceDescriptor("piper:dedok", "Дедок", "ru-RU", "Male", "Adult", "Sushkov V4", true, "x64", "Piper")
         ]);
 
-        using var x86 = new FakeSpeechEngine(
-        [
-            new VoiceDescriptor("irina-32", "Microsoft Irina Desktop", "ru-RU", "Female", "Adult", "x86 dup", true, "x86"),
-            new VoiceDescriptor("aidar", "Aidar", "ru-RU", "Male", "Adult", "x86", true, "x86"),
-            new VoiceDescriptor("baya", "Baya", "ru-RU", "Female", "Adult", "x86", true, "x86"),
-            new VoiceDescriptor("kseniya", "Kseniya", "ru-RU", "Female", "Adult", "x86", true, "x86"),
-            new VoiceDescriptor("eugene", "Eugene", "ru-RU", "Male", "Adult", "x86", true, "x86"),
-            new VoiceDescriptor("xenia", "Xenia", "ru-RU", "Female", "Adult", "x86", true, "x86")
-        ]);
-
-        using var composite = new CompositeSpeechEngine(x64, x86);
+        using var composite = new CompositeSpeechEngine(new ISpeechEngine[] { sapi, piper });
         var voices = composite.GetInstalledVoices();
 
-        Assert.Equal(7, voices.Count);
-        Assert.Equal("x64", voices.Single(v => v.Name == "Microsoft Irina Desktop").Architecture);
-        Assert.Equal("x64", voices.Single(v => v.Name == "Microsoft Zira Desktop").Architecture);
-        Assert.Equal("x86", voices.Single(v => v.Name == "Aidar").Architecture);
-        Assert.Equal("x86", voices.Single(v => v.Name == "Baya").Architecture);
-        Assert.Equal("x86", voices.Single(v => v.Name == "Kseniya").Architecture);
-        Assert.Equal("x86", voices.Single(v => v.Name == "Eugene").Architecture);
-        Assert.Equal("x86", voices.Single(v => v.Name == "Xenia").Architecture);
+        Assert.Equal(4, voices.Count);
+        Assert.Equal(2, voices.Count(v => v.Name == "Irina"));
+        Assert.Contains(voices, v => v.Id == "sapi:irina" && v.Engine == "SAPI5");
+        Assert.Contains(voices, v => v.Id == "piper:irina" && v.Engine == "Piper");
+        Assert.Contains(voices, v => v.Name == "Mari" && v.Engine == "Piper");
+        Assert.Contains(voices, v => v.Name == "Дедок" && v.Engine == "Piper");
     }
 
     [Fact]
-    public void SwitchingFromX64ToX86DuringPlayback_CancelsX64AndRestartsBlockOnX86()
+    public void SwitchingFromSapiToPiperDuringPlayback_CancelsSapiAndContinuesOnPiper()
     {
-        using var x64 = new FakeSpeechEngine(
+        using var sapi = new FakeSpeechEngine(
         [
-            new VoiceDescriptor("irina", "Microsoft Irina Desktop", "ru-RU", "Female", "Adult", "x64", true, "x64")
+            new VoiceDescriptor("sapi:irina", "Irina", "ru-RU", "Female", "Adult", "SAPI5", true, "x64", "SAPI5")
+        ]);
+        using var piper = new FakeSpeechEngine(
+        [
+            new VoiceDescriptor("piper:mari", "Mari", "ru-RU", "Female", "Adult", "Piper", true, "x64", "Piper")
         ]);
 
-        using var x86 = new FakeSpeechEngine(
-        [
-            new VoiceDescriptor("aidar", "Aidar", "ru-RU", "Male", "Adult", "x86", true, "x86")
-        ]);
-
-        using var composite = new CompositeSpeechEngine(x64, x86);
+        using var composite = new CompositeSpeechEngine(new ISpeechEngine[] { sapi, piper });
         using var controller = new SpeechPlaybackController(composite);
 
-        _ = composite.GetInstalledVoices();
         controller.SetRate(2);
         controller.SetVolume(80);
-        controller.SetVoice("Microsoft Irina Desktop");
+        controller.SetVoice("sapi:irina");
 
-        var doc = new BookDocument
+        var document = new BookDocument
         {
-            Id = "doc-x86",
+            Id = "doc-mixed-engines",
             SourcePath = @"C:\Books\book.fb2",
             Title = "Книга",
             Blocks =
@@ -70,39 +62,36 @@ public sealed class CompositeSpeechEngineTests
             ]
         };
 
-        controller.LoadDocument(doc);
+        controller.LoadDocument(document);
         controller.PlayFrom(0);
 
-        Assert.Single(x64.SpokenCalls);
-        Assert.Empty(x86.SpokenCalls);
+        Assert.Single(sapi.SpokenCalls);
+        Assert.Empty(piper.SpokenCalls);
 
-        // Переключаемся на 32-разрядный голос Aidar во время чтения.
-        controller.SetVoice("Aidar");
+        controller.SetVoice("piper:mari");
 
-        Assert.True(x64.CancelAllCallCount > 0);
-        Assert.Single(x86.SpokenCalls);
-        Assert.Equal("Aidar", x86.SpokenCalls[0].VoiceName);
-        Assert.Equal("Первый абзац.", x86.SpokenCalls[0].Text);
-        Assert.Equal(2, x86.Rate);
-        Assert.Equal(80, x86.Volume);
+        Assert.True(sapi.CancelAllCallCount > 0);
+        Assert.Single(piper.SpokenCalls);
+        Assert.Equal("Mari", piper.SpokenCalls[0].VoiceName);
+        Assert.Equal("Первый абзац.", piper.SpokenCalls[0].Text);
+        Assert.Equal(2, piper.Rate);
+        Assert.Equal(80, piper.Volume);
 
-        // После завершения на x86 контроллер переходит ко второму абзацу также на x86.
-        x86.CompleteLast();
+        piper.CompleteLast();
         Assert.Equal(1, controller.CurrentBlockIndex);
-        Assert.Equal(2, x86.SpokenCalls.Count);
-        Assert.Equal("Второй абзац.", x86.SpokenCalls[1].Text);
+        Assert.Equal("Второй абзац.", piper.SpokenCalls[1].Text);
     }
 
     [Fact]
-    public void Dispose_DisposesBothEngines()
+    public void Dispose_DisposesAllEngines()
     {
-        var x64 = new FakeSpeechEngine();
-        var x86 = new FakeSpeechEngine();
-        var composite = new CompositeSpeechEngine(x64, x86);
+        var sapi = new FakeSpeechEngine();
+        var piper = new FakeSpeechEngine();
+        var composite = new CompositeSpeechEngine(new ISpeechEngine[] { sapi, piper });
 
         composite.Dispose();
 
-        Assert.True(x64.IsDisposed);
-        Assert.True(x86.IsDisposed);
+        Assert.True(sapi.IsDisposed);
+        Assert.True(piper.IsDisposed);
     }
 }

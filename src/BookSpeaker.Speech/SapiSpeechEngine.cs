@@ -149,7 +149,15 @@ public sealed class SapiSpeechEngine : ISpeechEngine
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _synthesizer.SelectVoice(voiceName);
+            var installed = _synthesizer.GetInstalledVoices()
+                .FirstOrDefault(item =>
+                    string.Equals(item.VoiceInfo.Id, voiceName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.VoiceInfo.Name, voiceName, StringComparison.OrdinalIgnoreCase));
+
+            if (installed is null)
+                throw new ArgumentException($"SAPI5 voice '{voiceName}' was not found.", nameof(voiceName));
+
+            _synthesizer.SelectVoice(installed.VoiceInfo.Name);
         }
     }
 

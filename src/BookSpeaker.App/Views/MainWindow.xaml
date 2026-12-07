@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:BookSpeaker.App.ViewModels"
-        Title="BookSpeaker — 64-битная читалка книг (SAPI5)"
+        Title="BookSpeaker — читалка электронных книг"
         Icon="pack://application:,,,/Assets/BookSpeaker.ico"
         Width="1180"
         Height="780"
@@ -12,6 +12,7 @@
         DragOver="Window_DragOver"
         Drop="Window_Drop"
         Loaded="Window_Loaded"
+        PreviewKeyDown="Window_PreviewKeyDown"
         Closing="Window_Closing"
         PreviewMouseWheel="Window_PreviewMouseWheel"
         Background="{DynamicResource WindowBackgroundBrush}"
@@ -34,11 +35,11 @@
         <KeyBinding Key="Subtract" Modifiers="Control" Command="{Binding DecreaseFontSizeCommand}" />
         <KeyBinding Key="D0" Modifiers="Control" Command="{Binding ResetFontSizeCommand}" />
         <KeyBinding Key="NumPad0" Modifiers="Control" Command="{Binding ResetFontSizeCommand}" />
-        <KeyBinding Key="F1" Command="{Binding ShowDiagnosticsCommand}" />
     </Window.InputBindings>
 
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -75,14 +76,14 @@
                               SelectedItem="{Binding SelectedVoice, Mode=TwoWay}"
                               DisplayMemberPath="DisplayName"
                               IsEnabled="{Binding HasVoices}"
-                              ToolTip="Выбор установленного голоса SAPI5 (x64 и x86)"
-                              AutomationProperties.Name="Выбор голоса SAPI5" />
+                              ToolTip="Выбор доступного голоса SAPI5 или Piper"
+                              AutomationProperties.Name="Выбор голоса" />
 
                     <Button Content="Обновить"
                             Margin="6,0,6,0"
                             Style="{StaticResource ToolbarButtonStyle}"
                             Command="{Binding RefreshVoicesCommand}"
-                            ToolTip="Перечитать список установленных голосов SAPI5"
+                            ToolTip="Обновить список голосов Piper и установленных SAPI5"
                             AutomationProperties.Name="Обновить список голосов" />
 
                     <Button Content="Тест голоса"
@@ -140,12 +141,28 @@
                             ToolTip="Переключить светлую и тёмную тему оформления"
                             AutomationProperties.Name="Переключить тему оформления" />
 
+                    <Button Content="Закладки"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Margin="0,0,6,0"
+                            IsEnabled="{Binding HasBook}"
+                            Click="BookmarksButton_Click"
+                            ToolTip="Создать и открыть закладки текущей книги"
+                            AutomationProperties.Name="Закладки книги" />
+
+                    <Menu VerticalAlignment="Center" Background="Transparent">
+                        <MenuItem Header="Справка"
+                                  ToolTip="Руководство пользователя и знакомство с программой">
+                            <MenuItem Header="Руководство пользователя (F1)" Click="HelpButton_Click" />
+                            <MenuItem Header="Повторить первое знакомство" Click="FirstRunHelp_Click" />
+                        </MenuItem>
+                    </Menu>
+
                     <Button Content="Диагностика"
                             Style="{StaticResource ToolbarButtonStyle}"
                             Margin="0"
                             Command="{Binding ShowDiagnosticsCommand}"
-                            ToolTip="Показать версию, разрядность процесса и список голосов SAPI5 (F1)"
-                            AutomationProperties.Name="Диагностика приложения и SAPI5" />
+                            ToolTip="Показать версию, состояние речевых движков и список доступных голосов"
+                            AutomationProperties.Name="Диагностика приложения и речевых движков" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -234,8 +251,48 @@
             </DockPanel>
         </Border>
 
-        <!-- Виртуализированная область чтения текста книги -->
+        <!-- Поиск по книге; переходы по результатам не меняют позицию озвучивания -->
         <Border Grid.Row="3"
+                Margin="14,8,14,0"
+                Padding="10,7"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushLight}"
+                BorderThickness="1"
+                CornerRadius="6">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Найти:"
+                           VerticalAlignment="Center"
+                           Margin="0,0,8,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBox x:Name="SearchBox"
+                         Width="280"
+                         Height="30"
+                         VerticalContentAlignment="Center"
+                         Padding="7,3"
+                         Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                         KeyDown="SearchBox_KeyDown"
+                         ToolTip="Поиск по тексту книги. Enter — следующее совпадение"
+                         AutomationProperties.Name="Поиск по книге" />
+                <Button Content="Назад"
+                        Margin="6,0,0,0"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding FindPreviousCommand}"
+                        ToolTip="Предыдущее совпадение (Shift+Enter)" />
+                <Button Content="Вперёд"
+                        Margin="4,0,0,0"
+                        Style="{StaticResource ToolbarButtonStyle}"
+                        Command="{Binding FindNextCommand}"
+                        ToolTip="Следующее совпадение (Enter)" />
+                <TextBlock Text="{Binding SearchResultText}"
+                           Margin="12,0,0,0"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           AutomationProperties.Name="Результаты поиска" />
+            </StackPanel>
+        </Border>
+
+        <!-- Виртуализированная область чтения текста книги -->
+        <Border Grid.Row="4"
                 Margin="14,10,14,10"
                 Background="{DynamicResource PaperBrush}"
                 BorderBrush="{DynamicResource BorderBrushLight}"
@@ -318,26 +375,28 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:BookBlockViewModel}">
-                            <TextBlock Text="{Binding Text}"
-                                       TextWrapping="Wrap"
-                                       FontFamily="Georgia, Cambria, Segoe UI"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontWeight="{Binding Kind, Converter={StaticResource BlockKindToFontWeight}}"
-                                       FontStyle="{Binding Kind, Converter={StaticResource BlockKindToFontStyle}}"
-                                       Padding="{Binding Kind, Converter={StaticResource BlockKindToPadding}}">
-                                <TextBlock.FontSize>
+                            <TextBox Text="{Binding Text}"
+                                     IsReadOnly="True"
+                                     IsReadOnlyCaretVisible="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Disabled"
+                                     HorizontalScrollBarVisibility="Disabled"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     FocusVisualStyle="{x:Null}"
+                                     FontFamily="Georgia, Cambria, Segoe UI"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     FontWeight="{Binding Kind, Converter={StaticResource BlockKindToFontWeight}}"
+                                     FontStyle="{Binding Kind, Converter={StaticResource BlockKindToFontStyle}}"
+                                     Padding="{Binding Kind, Converter={StaticResource BlockKindToPadding}}">
+                                <TextBox.FontSize>
                                     <MultiBinding Converter="{StaticResource BlockKindAndBaseSizeToFontSize}">
                                         <Binding Path="Kind" />
                                         <Binding Path="DataContext.ReadingFontSize" RelativeSource="{RelativeSource AncestorType=Window}" />
                                     </MultiBinding>
-                                </TextBlock.FontSize>
-                                <TextBlock.LineHeight>
-                                    <MultiBinding Converter="{StaticResource BlockKindAndBaseSizeToLineHeight}">
-                                        <Binding Path="Kind" />
-                                        <Binding Path="DataContext.ReadingFontSize" RelativeSource="{RelativeSource AncestorType=Window}" />
-                                    </MultiBinding>
-                                </TextBlock.LineHeight>
-                            </TextBlock>
+                                </TextBox.FontSize>
+                            </TextBox>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
@@ -345,7 +404,7 @@
         </Border>
 
         <!-- Нижняя панель управления озвучиванием: кнопки, скорость, громкость -->
-        <Border Grid.Row="4"
+        <Border Grid.Row="5"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrushLight}"
                 BorderThickness="0,1,0,1"
@@ -411,7 +470,7 @@
                             IsSnapToTickEnabled="True"
                             VerticalAlignment="Center"
                             Value="{Binding SpeechRate, Mode=TwoWay}"
-                            ToolTip="Скорость речи SAPI5 (от -10 до +10)"
+                            ToolTip="Скорость речи (от -10 до +10)"
                             AutomationProperties.Name="Скорость речи" />
                     <TextBlock Text="{Binding SpeechRateLabel}"
                                Width="28"
@@ -449,7 +508,7 @@
         </Border>
 
         <!-- Строка состояния и прогресс по позиции в тексте -->
-        <StatusBar Grid.Row="5"
+        <StatusBar Grid.Row="6"
                    Background="{DynamicResource WindowBackgroundBrush}"
                    Foreground="{DynamicResource TextSecondaryBrush}"
                    Padding="10,4">

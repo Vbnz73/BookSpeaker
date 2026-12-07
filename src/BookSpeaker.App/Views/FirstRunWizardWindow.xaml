@@ -1,0 +1,85 @@
+<Window x:Class="BookSpeaker.App.Views.FirstRunWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Первый запуск BookSpeaker"
+        Width="690" Height="560" MinWidth="620" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}" FontFamily="Segoe UI">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="Добро пожаловать в BookSpeaker!" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock Margin="0,6,0,0" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Text="За несколько шагов подготовим приложение к чтению. Это знакомство показывается только один раз; руководство всегда доступно через кнопку «Справка» или клавишу F1."/>
+        </StackPanel>
+        <TabControl x:Name="WizardTabs" Grid.Row="1" SelectionChanged="WizardTabs_SelectionChanged">
+            <TabItem Header="1. Книга">
+                <StackPanel Margin="18">
+                    <TextBlock Text="Откройте электронную книгу" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,10,0,14" TextWrapping="Wrap"
+                               Text="BookSpeaker читает файлы FB2, FB2.ZIP и TXT. Можно выбрать файл кнопкой ниже или просто перетащить его в главное окно."/>
+                    <Button Content="Открыть книгу..." Width="170" HorizontalAlignment="Left"
+                            Padding="12,8" Click="OpenBook_Click"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="2. Голос и звук">
+                <StackPanel Margin="18">
+                    <TextBlock Text="Выберите голос" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,8,0,12" TextWrapping="Wrap"
+                               Text="В списке могут быть встроенные голоса Mari и Дедок (Piper), а также установленные 64-разрядные голоса SAPI5."/>
+                    <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding SelectedVoice, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName" Width="360" Height="34"
+                              HorizontalAlignment="Left" IsEnabled="{Binding HasVoices}"/>
+                    <Button Content="Проверить звук" Margin="0,14,0,0" Width="170"
+                            HorizontalAlignment="Left" Padding="12,8"
+                            Command="{Binding SpeakTestPhraseCommand}"
+                            IsEnabled="{Binding CanUseSpeech}"/>
+                    <TextBlock Margin="0,14,0,0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Если тестовая фраза звучит, голосовой движок готов к работе. Если звука нет, проверьте громкость Windows и выбранное устройство вывода."/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="3. Управление">
+                <StackPanel Margin="18">
+                    <TextBlock Text="Основные кнопки" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,10,0,0" TextWrapping="Wrap"
+                               Text="Читать — начать озвучивание. Пауза — временно остановить и продолжить. Стоп — завершить чтение. Предыдущий и следующий абзац — переместить выделение. «С выбранного» — начать чтение с выделенного абзаца."/>
+                    <TextBlock Margin="0,14,0,0" TextWrapping="Wrap"
+                               Text="Поиск находится над текстом книги. Ctrl+F открывает поле поиска; Enter и Shift+Enter перемещают между совпадениями. Выделенный текст можно скопировать сочетанием Ctrl+C."/>
+                    <TextBlock Margin="0,14,0,0" TextWrapping="Wrap"
+                               Text="Кнопка «Закладки» позволяет сохранять важные места книги. Полное руководство и подсказки находятся в разделе «Справка»."/>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+        <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="Пропустить" Width="110" Padding="12,8"
+                    IsCancel="True" Click="Skip_Click"/>
+            <TextBlock x:Name="StepProgressText" Grid.Column="1"
+                       Text="Шаг 1 из 3" VerticalAlignment="Center"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+            <Button x:Name="BackButton" Grid.Column="2" Content="Назад"
+                    Margin="0,0,8,0" Width="100" Padding="12,8"
+                    IsEnabled="False" Click="Back_Click"/>
+            <Button x:Name="NextButton" Grid.Column="3" Content="Далее"
+                    Margin="0,0,8,0" Width="100" Padding="12,8"
+                    IsDefault="True" Click="Next_Click"/>
+            <Button x:Name="FinishButton" Grid.Column="4" Content="Готово"
+                    Width="110" Padding="12,8" Visibility="Collapsed"
+                    IsDefault="True" Click="Finish_Click"/>
+        </Grid>
+    </Grid>
+</Window>

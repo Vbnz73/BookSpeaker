@@ -5,7 +5,9 @@ namespace BookSpeaker.Core.Models;
 /// </summary>
 public sealed class AppSettings
 {
+    public string? SelectedVoiceId { get; set; }
     public string? SelectedVoiceName { get; set; }
+    public bool HasCompletedFirstRun { get; set; }
     public int SpeechRate { get; set; } = 0;
     public int Volume { get; set; } = 100;
     public string? LastBookPath { get; set; }

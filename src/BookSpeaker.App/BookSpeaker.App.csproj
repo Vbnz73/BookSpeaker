@@ -11,9 +11,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <AssemblyName>BookSpeaker</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>2.1.0</Version>
     <Product>BookSpeaker</Product>
-    <Description>64-битная читалка электронных книг с локальным озвучиванием через SAPI5</Description>
+    <Description>64-битная читалка электронных книг с локальным озвучиванием через SAPI5 и Piper</Description>
     <ApplicationIcon>Assets\BookSpeaker.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -26,22 +26,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\BookSpeaker.Speech\Runtime\Python\**\*.py">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>Runtime\Python\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BookSpeaker.Core\BookSpeaker.Core.csproj" />
     <ProjectReference Include="..\BookSpeaker.Formats\BookSpeaker.Formats.csproj" />
     <ProjectReference Include="..\BookSpeaker.Speech\BookSpeaker.Speech.csproj" />
   </ItemGroup>
 
-  <Target Name="CopyX86SpeechHost" AfterTargets="Build">
-    <PropertyGroup>
-      <X86HostBinDir>..\BookSpeaker.SpeechHost.x86\bin\$(Configuration)\net10.0-windows\win-x86</X86HostBinDir>
-    </PropertyGroup>
-    <ItemGroup Condition="Exists('$(X86HostBinDir)\BookSpeaker.SpeechHost.x86.exe')">
-      <X86HostOutputFiles Include="$(X86HostBinDir)\**\*.*" Exclude="$(X86HostBinDir)\publish\**\*.*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(X86HostOutputFiles)"
-          DestinationFiles="@(X86HostOutputFiles->'$(OutDir)x86-host\%(RecursiveDir)%(Filename)%(Extension)')"
-          SkipUnchangedFiles="true"
-          Condition="'@(X86HostOutputFiles)' != ''" />
-  </Target>
+
 
 </Project>

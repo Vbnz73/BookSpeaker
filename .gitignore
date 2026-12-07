@@ -1,4 +1,6 @@
 # .NET build artifacts
+/packaging/licenses/source/mitrokun-espeak-ng-data-source.zip
+/build/
 bin/
 obj/
 publish/

@@ -5,112 +5,82 @@ using BookSpeaker.Core.Storage;
 namespace BookSpeaker.Speech;
 
 /// <summary>
-/// Объединённый речевой движок, прозрачно совмещающий родные 64-разрядные (x64)
-/// и 32-разрядные (x86 через процесс-посредник) голоса SAPI5.
+/// Routes stable voice IDs to the corresponding speech engine (SAPI5 or Piper).
 /// </summary>
 public sealed class CompositeSpeechEngine : ISpeechEngine
 {
     private readonly object _sync = new();
-    private readonly ISpeechEngine? _x64Engine;
-    private readonly ISpeechEngine? _x86Engine;
+    private readonly IReadOnlyList<ISpeechEngine> _engines;
     private readonly IDiagnosticLogger? _logger;
-    private readonly Dictionary<string, ISpeechEngine> _voiceEngineMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, VoiceRoute> _routes = new(StringComparer.OrdinalIgnoreCase);
 
     private ISpeechEngine? _activeEngine;
+    private string? _currentVoiceId;
     private string? _currentVoiceName;
     private int _rate;
     private int _volume = 100;
     private bool _disposed;
 
-    public CompositeSpeechEngine(
-        ISpeechEngine? x64Engine,
-        ISpeechEngine? x86Engine,
-        IDiagnosticLogger? logger = null)
+    public CompositeSpeechEngine(IEnumerable<ISpeechEngine> engines, IDiagnosticLogger? logger = null)
     {
-        if (x64Engine is null && x86Engine is null)
-        {
-            throw new ArgumentException("Должен быть доступен хотя бы один речевой движок (x64 или x86).");
-        }
+        ArgumentNullException.ThrowIfNull(engines);
+        _engines = engines.Where(engine => engine is not null).Distinct().ToArray();
+        if (_engines.Count == 0)
+            throw new ArgumentException("At least one speech engine is required.", nameof(engines));
 
-        _x64Engine = x64Engine;
-        _x86Engine = x86Engine;
         _logger = logger;
+        foreach (var engine in _engines)
+            engine.SpeakCompleted += OnInnerSpeakCompleted;
 
-        if (_x64Engine is not null)
-        {
-            _x64Engine.SpeakCompleted += OnInnerSpeakCompleted;
-        }
-
-        if (_x86Engine is not null)
-        {
-            _x86Engine.SpeakCompleted += OnInnerSpeakCompleted;
-        }
-
-        _activeEngine = _x64Engine ?? _x86Engine;
+        _activeEngine = _engines[0];
     }
 
     public event EventHandler<SpeechCompletedEventArgs>? SpeakCompleted;
 
-    public bool HasX64Engine => _x64Engine is not null;
-    public bool HasX86Engine => _x86Engine is not null;
+    public IReadOnlyList<string> EngineNames => _engines
+        .Select(engine => engine.GetType().Name)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
 
     public string? CurrentVoiceName
     {
         get
         {
             lock (_sync)
-            {
                 return _currentVoiceName ?? _activeEngine?.CurrentVoiceName;
-            }
         }
     }
 
     public int Rate
     {
-        get
-        {
-            lock (_sync)
-            {
-                return _rate;
-            }
-        }
+        get { lock (_sync) return _rate; }
         set
         {
             lock (_sync)
             {
                 _rate = Math.Clamp(value, -10, 10);
                 if (_disposed)
-                {
                     return;
-                }
 
-                TrySetRate(_x64Engine, _rate);
-                TrySetRate(_x86Engine, _rate);
+                foreach (var engine in _engines)
+                    TrySetRate(engine, _rate);
             }
         }
     }
 
     public int Volume
     {
-        get
-        {
-            lock (_sync)
-            {
-                return _volume;
-            }
-        }
+        get { lock (_sync) return _volume; }
         set
         {
             lock (_sync)
             {
                 _volume = Math.Clamp(value, 0, 100);
                 if (_disposed)
-                {
                     return;
-                }
 
-                TrySetVolume(_x64Engine, _volume);
-                TrySetVolume(_x86Engine, _volume);
+                foreach (var engine in _engines)
+                    TrySetVolume(engine, _volume);
             }
         }
     }
@@ -120,50 +90,30 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _routes.Clear();
 
-            _voiceEngineMap.Clear();
             var combined = new List<VoiceDescriptor>();
-            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            // 1. Сначала добавляем родные 64-разрядные голоса SAPI5.
-            if (_x64Engine is not null)
+            foreach (var engine in _engines)
             {
                 try
                 {
-                    foreach (var voice in _x64Engine.GetInstalledVoices())
+                    foreach (var voice in engine.GetInstalledVoices())
                     {
-                        var tagged = voice with { Architecture = "x64" };
-                        if (seenNames.Add(tagged.Name))
-                        {
-                            combined.Add(tagged);
-                            _voiceEngineMap[tagged.Name] = _x64Engine;
-                        }
+                        var publicId = string.IsNullOrWhiteSpace(voice.Id)
+                            ? $"{voice.Engine}:{voice.Name}"
+                            : voice.Id;
+
+                        if (_routes.ContainsKey(publicId))
+                            publicId = $"{voice.Engine}:{publicId}";
+
+                        var descriptor = voice with { Id = publicId };
+                        _routes[publicId] = new VoiceRoute(engine, voice.Id, descriptor);
+                        combined.Add(descriptor);
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger?.Warning($"Ошибка чтения x64 голосов SAPI5: {ex.Message}");
-                }
-            }
-
-            // 2. Затем добавляем 32-разрядные голоса из процесса-посредника (без дублирования уже найденных в x64).
-            if (_x86Engine is not null)
-            {
-                try
-                {
-                    foreach (var voice in _x86Engine.GetInstalledVoices())
-                    {
-                        var tagged = voice with { Architecture = "x86" };
-                        if (seenNames.Add(tagged.Name))
-                        {
-                            combined.Add(tagged);
-                            _voiceEngineMap[tagged.Name] = _x86Engine;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger?.Warning($"Ошибка чтения x86 голосов SAPI5: {ex.Message}");
+                    _logger?.Warning($"Could not enumerate voices from {engine.GetType().Name}: {ex.Message}");
                 }
             }
 
@@ -171,47 +121,43 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
         }
     }
 
-    public void SelectVoice(string voiceName)
+    public void SelectVoice(string voiceId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(voiceName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(voiceId);
 
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (_voiceEngineMap.Count == 0)
+            if (_routes.Count == 0)
+                _ = GetInstalledVoices();
+
+            if (!_routes.TryGetValue(voiceId, out var route))
             {
                 _ = GetInstalledVoices();
-            }
-
-            if (!_voiceEngineMap.TryGetValue(voiceName, out var targetEngine))
-            {
-                // Пробуем обновить карту голосов на случай нового установленного голоса.
-                _ = GetInstalledVoices();
-                if (!_voiceEngineMap.TryGetValue(voiceName, out targetEngine))
+                if (!_routes.TryGetValue(voiceId, out route))
                 {
-                    throw new ArgumentException($"Голос «{voiceName}» не найден среди доступных голосов SAPI5 (x64 и x86).", nameof(voiceName));
+                    var nameMatches = _routes.Values
+                        .Where(item => string.Equals(item.Descriptor.Name, voiceId, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+
+                    if (nameMatches.Length == 1)
+                        route = nameMatches[0];
+                    else
+                        throw new ArgumentException($"Voice '{voiceId}' was not found or is ambiguous.", nameof(voiceId));
                 }
             }
 
-            if (_activeEngine is not null && !ReferenceEquals(_activeEngine, targetEngine))
-            {
-                try
-                {
-                    _activeEngine.SpeakAsyncCancelAll();
-                }
-                catch
-                {
-                    // Безопасная очистка предыдущего движка.
-                }
-            }
+            if (_activeEngine is not null && !ReferenceEquals(_activeEngine, route.Engine))
+                TryCancel(_activeEngine);
 
-            targetEngine.SelectVoice(voiceName);
-            TrySetRate(targetEngine, _rate);
-            TrySetVolume(targetEngine, _volume);
+            route.Engine.SelectVoice(route.EngineVoiceId);
+            TrySetRate(route.Engine, _rate);
+            TrySetVolume(route.Engine, _volume);
 
-            _activeEngine = targetEngine;
-            _currentVoiceName = voiceName;
+            _activeEngine = route.Engine;
+            _currentVoiceId = route.Descriptor.Id;
+            _currentVoiceName = route.Descriptor.Name;
         }
     }
 
@@ -220,11 +166,8 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-
             if (_activeEngine is null)
-            {
-                throw new InvalidOperationException("Нет активного речевого движка SAPI5.");
-            }
+                throw new InvalidOperationException("No active speech engine is available.");
 
             return _activeEngine.SpeakAsync(text, sessionId, blockIndex, chunkIndex);
         }
@@ -235,12 +178,10 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
         lock (_sync)
         {
             if (_disposed)
-            {
                 return;
-            }
 
-            TryCancel(_x64Engine);
-            TryCancel(_x86Engine);
+            foreach (var engine in _engines)
+                TryCancel(engine);
         }
     }
 
@@ -248,12 +189,8 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
     {
         lock (_sync)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _activeEngine?.Pause();
+            if (!_disposed)
+                _activeEngine?.Pause();
         }
     }
 
@@ -261,74 +198,35 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
     {
         lock (_sync)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _activeEngine?.Resume();
+            if (!_disposed)
+                _activeEngine?.Resume();
         }
     }
 
-    private void OnInnerSpeakCompleted(object? sender, SpeechCompletedEventArgs e)
+    private void OnInnerSpeakCompleted(object? sender, SpeechCompletedEventArgs args)
     {
         if (_disposed)
-        {
             return;
-        }
 
-        SpeakCompleted?.Invoke(this, e);
+        SpeakCompleted?.Invoke(this, args);
     }
 
-    private static void TrySetRate(ISpeechEngine? engine, int rate)
+    private static void TrySetRate(ISpeechEngine engine, int rate)
     {
-        if (engine is null)
-        {
-            return;
-        }
-
-        try
-        {
-            engine.Rate = rate;
-        }
-        catch
-        {
-            // Игнорируем ошибку установки скорости на неактивном движке.
-        }
+        try { engine.Rate = rate; }
+        catch { }
     }
 
-    private static void TrySetVolume(ISpeechEngine? engine, int volume)
+    private static void TrySetVolume(ISpeechEngine engine, int volume)
     {
-        if (engine is null)
-        {
-            return;
-        }
-
-        try
-        {
-            engine.Volume = volume;
-        }
-        catch
-        {
-            // Игнорируем ошибку установки громкости на неактивном движке.
-        }
+        try { engine.Volume = volume; }
+        catch { }
     }
 
-    private static void TryCancel(ISpeechEngine? engine)
+    private static void TryCancel(ISpeechEngine engine)
     {
-        if (engine is null)
-        {
-            return;
-        }
-
-        try
-        {
-            engine.SpeakAsyncCancelAll();
-        }
-        catch
-        {
-            // Игнорируем ошибку отмены.
-        }
+        try { engine.SpeakAsyncCancelAll(); }
+        catch { }
     }
 
     public void Dispose()
@@ -336,23 +234,19 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
         lock (_sync)
         {
             if (_disposed)
-            {
                 return;
-            }
-
             _disposed = true;
         }
 
-        if (_x64Engine is not null)
+        foreach (var engine in _engines)
         {
-            _x64Engine.SpeakCompleted -= OnInnerSpeakCompleted;
-            _x64Engine.Dispose();
-        }
-
-        if (_x86Engine is not null)
-        {
-            _x86Engine.SpeakCompleted -= OnInnerSpeakCompleted;
-            _x86Engine.Dispose();
+            engine.SpeakCompleted -= OnInnerSpeakCompleted;
+            engine.Dispose();
         }
     }
+
+    private sealed record VoiceRoute(
+        ISpeechEngine Engine,
+        string EngineVoiceId,
+        VoiceDescriptor Descriptor);
 }
