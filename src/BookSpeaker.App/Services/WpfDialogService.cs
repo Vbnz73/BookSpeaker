@@ -31,7 +31,7 @@ public sealed class WpfDialogService : IDialogService
         var dialog = new OpenFileDialog
         {
             Title = "Открыть электронную книгу",
-            Filter = "Поддерживаемые книги (*.fb2;*.fb2.zip;*.txt)|*.fb2;*.fb2.zip;*.txt|FictionBook (*.fb2;*.fb2.zip)|*.fb2;*.fb2.zip|Текстовые файлы (*.txt)|*.txt|Все файлы (*.*)|*.*",
+            Filter = "Поддерживаемые книги (*.fb2;*.fb2.zip;*.txt;*.md)|*.fb2;*.fb2.zip;*.txt;*.md|FictionBook (*.fb2;*.fb2.zip)|*.fb2;*.fb2.zip|Markdown (*.md)|*.md|Текстовые файлы (*.txt)|*.txt|Все файлы (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = false
         };

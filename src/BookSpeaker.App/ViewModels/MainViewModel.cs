@@ -40,7 +40,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private string _bookTitle = "Книга не открыта";
     private string _bookAuthors = string.Empty;
-    private string _bookSourceSummary = "Откройте файл .fb2, .fb2.zip или .txt либо перетащите его в окно";
+    private string _bookSourceSummary = "Откройте файл .fb2, .fb2.zip, .txt или .md либо перетащите его в окно";
     private BookBlockViewModel? _selectedBlock;
     private BookChapter? _selectedChapter;
     private int _activeBlockIndex = -1;

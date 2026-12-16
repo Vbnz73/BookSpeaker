@@ -310,7 +310,7 @@
                                HorizontalAlignment="Center"
                                TextAlignment="Center"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Поддерживаемые форматы MVP: .fb2, .fb2.zip, .txt"
+                    <TextBlock Text="Поддерживаемые форматы: .fb2, .fb2.zip, .txt, .md"
                                Margin="0,8,0,0"
                                FontSize="13.5"
                                HorizontalAlignment="Center"

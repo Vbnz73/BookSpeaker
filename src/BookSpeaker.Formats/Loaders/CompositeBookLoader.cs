@@ -21,9 +21,10 @@ public sealed class CompositeBookLoader : IBookLoader
         var fb2Loader = new Fb2BookLoader();
         var fb2ZipLoader = new Fb2ZipBookLoader(fb2Loader);
         var txtLoader = new TxtBookLoader();
+        var markdownLoader = new MarkdownBookLoader();
 
         // Порядок важен: .fb2.zip проверяется до .fb2.
-        return new CompositeBookLoader([fb2ZipLoader, fb2Loader, txtLoader]);
+        return new CompositeBookLoader([fb2ZipLoader, fb2Loader, txtLoader, markdownLoader]);
     }
 
     public bool IsSupported(string filePath)
@@ -48,7 +49,7 @@ public sealed class CompositeBookLoader : IBookLoader
         {
             var ext = Path.GetExtension(filePath);
             throw new BookFormatException(
-                $"Формат файла «{ext}» не поддерживается в MVP. Поддерживаемые форматы: .fb2, .fb2.zip, .txt.");
+                $"Формат файла «{ext}» не поддерживается в MVP. Поддерживаемые форматы: .fb2, .fb2.zip, .txt, .md.");
         }
 
         return Task.Run(

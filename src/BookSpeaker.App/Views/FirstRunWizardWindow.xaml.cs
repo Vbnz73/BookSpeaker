@@ -20,7 +20,7 @@ public partial class FirstRunWizardWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = "Открыть электронную книгу",
-            Filter = "Книги FB2 и TXT|*.fb2;*.zip;*.txt|Все файлы|*.*",
+            Filter = "Книги FB2, TXT и Markdown|*.fb2;*.fb2.zip;*.txt;*.md|Все файлы|*.*",
             CheckFileExists = true
         };
 
