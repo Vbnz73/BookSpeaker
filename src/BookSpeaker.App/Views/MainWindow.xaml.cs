@@ -151,9 +151,13 @@ public partial class MainWindow : Window
 
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
+            // После ScrollIntoView принудительно завершаем layout, чтобы виртуализированный
+            // ListBox успел создать контейнер нужного абзаца до поиска TextBox внутри него.
+            BookBlocksListBox.UpdateLayout();
             if (BookBlocksListBox.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container)
                 return;
 
+            container.ApplyTemplate();
             var textBox = FindVisualChild<TextBox>(container);
             if (textBox is null)
                 return;

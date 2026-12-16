@@ -84,7 +84,7 @@ public partial class App : Application
         else
         {
             speechInitError = sapiInitError
-                ?? "No speech engine is available. Install the Piper runtime or a SAPI5 voice.";
+                ?? "Не найден речевой движок. Установите Piper runtime или голос SAPI5, затем перезапустите BookSpeaker.";
         }
 
         _mainViewModel = new MainViewModel(

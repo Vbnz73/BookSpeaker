@@ -62,6 +62,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private int _currentSearchMatchIndex = -1;
     private BookmarkViewModel? _selectedBookmark;
     private readonly IBookmarkStore _bookmarkStore;
+    // Снимки закладок записываются строго по порядку, а закрытие ждёт последнюю запись.
+    private readonly object _bookmarkSaveSync = new();
+    private Task _bookmarkSaveTask = Task.CompletedTask;
 
     public MainViewModel(
         IBookLoader bookLoader,
@@ -822,7 +825,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         var blockIndex = SelectedBlock?.Index ?? ActiveBlockIndex;
         if (blockIndex < 0 || blockIndex >= _currentDocument.Blocks.Count)
-            blockIndex = 0;
+            return null;
 
         var bookmark = BookBookmark.Create(_currentDocument, blockIndex, title, note);
         var resolution = BookmarkAnchorResolver.Resolve(_currentDocument, bookmark);
@@ -880,17 +883,47 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         var storageKey = _currentDocument.GetStorageKey();
         var snapshot = Bookmarks.Select(item => item.Bookmark).ToArray();
-        _ = Task.Run(async () =>
+
+        // Каждая новая запись ждёт предыдущую: старый снимок не сможет затереть новый.
+        lock (_bookmarkSaveSync)
         {
-            try
-            {
-                await _bookmarkStore.SaveForBookAsync(storageKey, snapshot).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.Warning($"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0437\u0430\u043a\u043b\u0430\u0434\u043a\u0438: {ex.Message}");
-            }
-        });
+            _bookmarkSaveTask = SaveBookmarkSnapshotAsync(_bookmarkSaveTask, storageKey, snapshot);
+        }
+    }
+
+    private async Task SaveBookmarkSnapshotAsync(
+        Task previousSave,
+        string storageKey,
+        IReadOnlyList<BookBookmark> snapshot)
+    {
+        try
+        {
+            await previousSave.ConfigureAwait(false);
+            await _bookmarkStore.SaveForBookAsync(storageKey, snapshot).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"Не удалось сохранить закладки: {ex.Message}");
+        }
+    }
+
+    private void WaitForPendingBookmarkSaves()
+    {
+        Task pendingSave;
+        lock (_bookmarkSaveSync)
+        {
+            pendingSave = _bookmarkSaveTask;
+        }
+
+        try
+        {
+            // Метод вызывается при закрытии окна; хранилище не захватывает UI-контекст.
+            pendingSave.GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"Не удалось завершить сохранение закладок при закрытии: {ex.Message}");
+        }
     }
 
     private void LoadVoicesInternal(string? preferredVoiceName)
@@ -971,7 +1004,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Voices.Count == 0)
         {
             BannerMessage =
-                "Речевые голоса не найдены. Проверьте установку Piper или SAPI5 и нажмите «Обновить». Подробности — в окне «Диагностика».";
+                "Речевые голоса не найдены. Проверьте установку SAPI5. Если вы только что установили Piper runtime, перезапустите BookSpeaker, затем нажмите «Обновить». Подробности — в окне «Диагностика».";
             IsBannerError = true;
             return;
         }
@@ -1338,6 +1371,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             _loadCts?.Cancel();
             _playbackController?.Stop();
+
+            // Не закрываем приложение, пока последняя версия закладок не записана на диск.
+            WaitForPendingBookmarkSaves();
 
             _settings.WindowWidth = width;
             _settings.WindowHeight = height;

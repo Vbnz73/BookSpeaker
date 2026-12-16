@@ -31,6 +31,10 @@ internal sealed class PiperWorkerClient : IDisposable
         PropertyNameCaseInsensitive = true
     };
 
+    // Первый запуск загружает ONNX-модель; обычный ответ синтеза ограничен двумя минутами.
+    private static readonly TimeSpan WorkerStartupTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan SynthesisResponseTimeout = TimeSpan.FromMinutes(2);
+
     private readonly PiperSpeechEngineOptions _options;
     private readonly IDiagnosticLogger? _logger;
     private readonly SemaphoreSlim _requestLock = new(1, 1);
@@ -54,10 +58,20 @@ internal sealed class PiperWorkerClient : IDisposable
         CancellationToken cancellationToken)
     {
         await _requestLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var timeoutStage = "запуска";
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
+
+            using (var startupTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                startupTimeout.CancelAfter(WorkerStartupTimeout);
+                await EnsureStartedAsync(startupTimeout.Token).ConfigureAwait(false);
+            }
+
+            timeoutStage = "ожидания результата синтеза";
+            using var responseTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            responseTimeout.CancelAfter(SynthesisResponseTimeout);
 
             var requestId = Guid.NewGuid().ToString("N");
             var request = JsonSerializer.Serialize(new
@@ -68,12 +82,12 @@ internal sealed class PiperWorkerClient : IDisposable
                 rate
             });
 
-            await _stdin!.WriteLineAsync(request.AsMemory(), cancellationToken).ConfigureAwait(false);
-            await _stdin.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await _stdin!.WriteLineAsync(request.AsMemory(), responseTimeout.Token).ConfigureAwait(false);
+            await _stdin.FlushAsync(responseTimeout.Token).ConfigureAwait(false);
 
             while (true)
             {
-                var line = await _stdout!.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                var line = await _stdout!.ReadLineAsync(responseTimeout.Token).ConfigureAwait(false);
                 if (line is null)
                     throw new InvalidOperationException("Piper worker завершился до получения результата.");
 
@@ -107,6 +121,11 @@ internal sealed class PiperWorkerClient : IDisposable
                     message.SampleRate,
                     message.PreparedText ?? text);
             }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            StopWorker();
+            throw new TimeoutException($"Piper worker не ответил в отведённое время во время {timeoutStage}.");
         }
         catch (OperationCanceledException)
         {
@@ -212,13 +231,21 @@ internal sealed class PiperWorkerClient : IDisposable
 
         try
         {
-            if (!process.HasExited)
+            if (process.HasExited)
+            {
+                var exitCode = process.ExitCode;
+                if (exitCode != 0)
+                    _logger?.Warning($"Piper worker завершился с кодом {exitCode}.");
+            }
+            else
+            {
                 process.Kill(entireProcessTree: true);
-            process.WaitForExit(1500);
+                process.WaitForExit(1500);
+            }
         }
         catch
         {
-            // The process may already have exited during cancellation.
+            // Процесс мог завершиться между проверкой состояния и чтением ExitCode.
         }
         finally
         {

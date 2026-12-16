@@ -1,36 +1,60 @@
-﻿# BookSpeaker — third-party notices
+# BookSpeaker — сторонние компоненты и лицензии
 
-This folder accompanies the personal-use BookSpeaker Windows x64 installer. It identifies bundled components and their upstream licences. The corresponding licence texts and source archives are included beside this file where applicable.
+Документ описывает известные сторонние компоненты Windows x64-версии BookSpeaker. Это технический реестр, а не юридическое заключение. Наличие лицензии у движка не означает автоматически наличие прав на обучающие данные или голосовую модель.
 
-## Speech engine and phonemizer
+## Компоненты и текущий статус
 
-- **Piper TTS 1.8.0** — GPL-3.0-or-later. Python package and bundled native Piper/eSpeak phonemizer components. Upstream: https://github.com/OHF-Voice/piper1-gpl and https://pypi.org/project/piper-tts/1.8.0/
-- **eSpeak NG 1.52.0** — GPL-3.0. Its Russian phoneme and dictionary data are used by Piper. Upstream: https://github.com/espeak-ng/espeak-ng
-- **Modified Russian eSpeak data** — based on the Russian Piper/eSpeak work by mitrokun. Upstream source and explanation: https://github.com/mitrokun/espeak-ng-data. The compiled data shipped with BookSpeaker are intended for the bundled Russian Piper voices; they must not be substituted into unrelated Piper models.
-- **Mari voice model** (ru_RU-mari-medium_epoch5699) and **Sushkov V4 / Dedok** (ru_RU-sushkov_v4-medium) — Apache License 2.0, from https://huggingface.co/rraaww/ru_piper
+| Компонент | Версия / источник | Известная лицензия или статус |
+|---|---|---|
+| Piper TTS | piper-tts 1.8.0, OHF-Voice/piper1-gpl | GPL-3.0-or-later. Точный исходный архив включён в комплект исходников |
+| eSpeak NG | 1.52.0 | GPL-3.0. Исходный архив и текст лицензии включены |
+| Модифицированные русские данные eSpeak | mitrokun/espeak-ng-data | Исходный snapshot включён. Условия лицензирования и атрибуция именно модифицированных данных требуют отдельного подтверждения |
+| Silero Stress | 1.5 | MIT. Исходный архив и LICENSE включены |
+| Silero Homosolver ONNX | FP16-конверсия модели Silero Stress | Модель и адаптер находятся в исходном дереве. Воспроизводимый рецепт конверсии и контрольная сумма исходной модели ещё должны быть документированы |
+| BERT tokenizer assets | Assets/Silero/tokenizer | Используются вместе с Silero Homosolver. Полную цепочку происхождения и атрибуцию tokenizer assets необходимо отдельно сверить |
+| Mari | ru_RU-mari-medium_epoch5699, rraaww/ru_piper | Репозиторий указывает Apache-2.0, но отдельная MODEL_CARD и подтверждённая цепочка обучающих данных пока отсутствуют. Права на передачу модели не считаются закрытыми |
+| Дедок / Sushkov V4 | ru_RU-sushkov_v4-medium, rraaww/ru_piper | Репозиторий указывает Apache-2.0, но отдельная MODEL_CARD и подтверждённая цепочка обучающих данных пока отсутствуют. Права на передачу модели не считаются закрытыми |
+| Python embeddable | 3.12.10 x64 | Python Software Foundation License |
+| NumPy | 2.5.5 | BSD 3-Clause |
+| ONNX Runtime | 1.32.0 | MIT |
+| FlatBuffers | 25.12.19 | Apache-2.0 |
+| protobuf | 7.36.2 | BSD 3-Clause |
+| packaging | 26.4 | Apache-2.0 |
+| pathvalidate | 3.3.1 | MIT |
+| NAudio | 2.2.1 | MIT |
+| CommunityToolkit.Mvvm и транзитивные NuGet-зависимости | Версии из проекта и lock/restore-состояния сборки | Требуется отдельная полная инвентаризация зависимостей .NET перед передачей установщика |
 
-## Russian stress and homograph resolution
+## Голосовые модели Mari и Дедок
 
-- **Silero Stress 1.5** — MIT License, Copyright (c) 2020-present Silero Team. Upstream: https://github.com/snakers4/silero-stress
-- The bundled homosolver.fp16.onnx is an FP16 ONNX conversion of the Silero Stress Russian homograph-resolution model. The accompanying ONNX wrapper and tokenizer adapter are included in the BookSpeaker source tree. PyTorch is not included in the runtime.
+В метаданных Hugging Face репозитория rraaww/ru_piper указана лицензия Apache-2.0. Однако дерево репозитория содержит общий README, чекпоинты, конвертер, ONNX-модели и конфиги; отдельных per-voice MODEL_CARD для Mari и Sushkov V4 нет. В README описаны попытки обучения в общем виде (обычно на 20–40 минутах записей; для Terra/IGM — около 2 часов), но не указано, какие конкретно записи или датасеты использованы для этих двух голосов и было ли получено согласие дикторов.
 
-## Python runtime and packages
+Страницы голосов в каталоге PiperHub также показывают Apache-2.0 и отсутствие связанного датасета. Это метаданные каталога, а не доказательство происхождения обучающих данных:
+- Mari: https://piperhub.org/ru/model/mari-russian-ru-medium/
+- Sushkov V4: https://piperhub.org/ru/model/sushkov-v4-russian-ru-medium/
+- Репозиторий и README автора: https://huggingface.co/rraaww/ru_piper
 
-- **Python 3.12.10 embeddable x64** — Python Software Foundation License. The upstream licence is included as Python-LICENSE.txt. https://www.python.org/
-- **NumPy 2.5.5** — BSD 3-Clause.
-- **ONNX Runtime 1.32.0** — MIT.
-- **FlatBuffers 25.12.19** — Apache License 2.0.
-- **protobuf 7.36.2** — BSD 3-Clause.
-- **packaging 26.4** — Apache License 2.0.
-- **pathvalidate 3.3.1** — MIT.
+Лицензия движка Piper не предоставляет автоматически лицензию на голосовые модели. Передача ONNX-файлов голосов считается передачей самих моделей. Поэтому до получения per-voice MODEL_CARD или ясного письменного подтверждения автора права на передачу Mari и Дедка не считаются проверенными.
 
-## Windows audio
+Сборка установщика заблокирована проверкой VOICE_MODELS_CLEARED.txt. Этот файл разрешается добавлять только после документального закрытия вопроса по обоим голосам. Не обходить проверку альтернативными сценариями сборки.
 
-- **NAudio 2.2.1** — MIT License. https://github.com/naudio/NAudio
+## Исходники и уведомления
 
-## BookSpeaker components
+В комплекте исходников предусмотрены архивы Piper TTS 1.8.0, Silero Stress 1.5, eSpeak NG 1.52.0 и snapshot модифицированных русских данных eSpeak. Точные SHA-256 и upstream commit IDs находятся в source/SOURCE-MANIFEST.txt.
 
-- piper_worker.py, silero_homosolver_onnx.py, and simple_bert_tokenizer.py are included in the BookSpeaker source tree. The Python worker is distributed alongside Piper under GPL-3.0-or-later; the tokenizer adapter retains the Silero Stress attribution above.
-- The WPF application and its C# integration are separate from the Python worker and communicate with it through a local JSON-lines process interface.
+В установочный staging должны попадать:
+- этот реестр сторонних компонентов;
+- тексты лицензий Python, Piper, eSpeak NG, Silero Stress, NAudio и Python-зависимостей;
+- лицензии, поставляемые с точными Python wheels;
+- исходные архивы и SOURCE-MANIFEST.txt;
+- исходники локального Python worker и ONNX/tokenizer adapters в составе приложения.
 
-The licence texts and source archives in this folder are provided for attribution and corresponding-source reference. No network connection is required by BookSpeaker after installation.
+## Текущее состояние подготовки
+
+- Portable Python 3.12.10 x64 подготовлен; runtime-manifest.txt фиксирует версии и SHA-256 официального Python archive.
+- Импорты Piper, NumPy и ONNX Runtime проверялись в portable runtime.
+- Piper worker и оба голоса проходили отдельные smoke-тесты синтеза WAV.
+- Полный ручной тест Piper через WPF-интерфейс, длительное чтение, переключение SAPI/Piper, pause/resume/cancel и чистая установка ещё не завершены.
+- Итоговый Windows-установщик не собран.
+- Проверка прав на Mari и Дедка, модифицированные данные eSpeak, происхождения tokenizer assets и полная инвентаризация NuGet-зависимостей остаются открытыми.
+
+До закрытия этих пунктов и прохождения лицензионной проверки установщик нельзя собирать или передавать Захару и брату.

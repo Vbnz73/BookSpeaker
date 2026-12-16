@@ -47,7 +47,23 @@ public sealed class BookmarkTests
         Assert.NotNull(result.Message);
     }
 
-[Fact]
+    [Fact]
+    public void Resolve_DoesNotAttachBookmarkToTextFoundOnlyInsideAnotherBlock()
+    {
+        var original = CreateDocument("Начало.", "Старый абзац с важным фрагментом.", "Конец.");
+        var bookmark = BookBookmark.Create(original, 1, "Место");
+        var changed = CreateDocument(
+            "Начало.",
+            "Пояснение: Старый абзац с важным фрагментом. Это уже другой абзац.",
+            "Конец.");
+
+        var result = BookmarkAnchorResolver.Resolve(changed, bookmark);
+
+        Assert.False(result.IsResolved);
+        Assert.Null(result.BlockIndex);
+    }
+
+    [Fact]
     public async Task JsonBookmarkStore_PersistsBookmarksSeparatelyByBook()
     {
         var root = Path.Combine(Path.GetTempPath(), "BookSpeakerBookmarksTests", Guid.NewGuid().ToString("N"));

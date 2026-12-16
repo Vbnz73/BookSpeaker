@@ -71,15 +71,25 @@ public sealed class CompositeSpeechEngineTests
         controller.SetVoice("piper:mari");
 
         Assert.True(sapi.CancelAllCallCount > 0);
+        Assert.Equal(100, sapi.Volume);
+        Assert.Equal(80, piper.Volume);
         Assert.Single(piper.SpokenCalls);
         Assert.Equal("Mari", piper.SpokenCalls[0].VoiceName);
         Assert.Equal("Первый абзац.", piper.SpokenCalls[0].Text);
         Assert.Equal(2, piper.Rate);
         Assert.Equal(80, piper.Volume);
 
+        controller.SetVolume(65);
+        Assert.Equal(100, sapi.Volume);
+        Assert.Equal(65, piper.Volume);
+
         piper.CompleteLast();
         Assert.Equal(1, controller.CurrentBlockIndex);
         Assert.Equal("Второй абзац.", piper.SpokenCalls[1].Text);
+
+        controller.SetVoice("sapi:irina");
+        Assert.Equal(100, piper.Volume);
+        Assert.Equal(65, sapi.Volume);
     }
 
     [Fact]

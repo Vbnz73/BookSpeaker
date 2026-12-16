@@ -79,8 +79,10 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
                 if (_disposed)
                     return;
 
-                foreach (var engine in _engines)
-                    TrySetVolume(engine, _volume);
+                // SAPI управляет громкостью общей аудиосессии процесса, Piper — своим WaveOut.
+                // Меняем громкость только у активного движка, иначе регуляторы складываются.
+                if (_activeEngine is not null)
+                    TrySetVolume(_activeEngine, _volume);
             }
         }
     }
@@ -148,10 +150,18 @@ public sealed class CompositeSpeechEngine : ISpeechEngine
                 }
             }
 
+            // Сначала проверяем, что новый движок действительно принимает выбранный голос.
+            route.Engine.SelectVoice(route.EngineVoiceId);
+
             if (_activeEngine is not null && !ReferenceEquals(_activeEngine, route.Engine))
+            {
                 TryCancel(_activeEngine);
 
-            route.Engine.SelectVoice(route.EngineVoiceId);
+                // Снимаем SAPI-громкость с общей аудиосессии до перехода на Piper.
+                // Для Piper это также безопасно: старый движок больше не должен влиять на звук.
+                TrySetVolume(_activeEngine, 100);
+            }
+
             TrySetRate(route.Engine, _rate);
             TrySetVolume(route.Engine, _volume);
 

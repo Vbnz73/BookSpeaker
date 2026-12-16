@@ -1,5 +1,6 @@
 param(
-    [string]$RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    [string]$RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
+    [string]$Version = '2.1.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,8 +31,25 @@ per-voice MODEL_CARD files or written permission for both Mari and Dedok models.
 '@
 }
 
+$ClearanceNotes = Get-Content -LiteralPath $VoiceClearanceMarker -Raw -ErrorAction Stop
+$RequiredVoiceIds = @('ru_RU-mari-medium_epoch5699', 'ru_RU-sushkov_v4-medium')
+foreach ($voiceId in $RequiredVoiceIds) {
+    if ($ClearanceNotes -notmatch [regex]::Escape($voiceId)) {
+        throw "VOICE_MODELS_CLEARED.txt must document clearance evidence for $voiceId."
+    }
+}
+
+# Перед компиляцией повторно проверяем staging и импорты portable Python.
+& (Join-Path $PSScriptRoot 'Test-BookSpeakerStage.ps1') -StageDirectory $StageDirectory
+
+# Не кладём в установщик предупреждение о незавершённой проверке после прохождения gate.
+$PendingStatusFile = Join-Path $StageDirectory 'licenses\VOICE_MODELS_STATUS.txt'
+if (Test-Path -LiteralPath $PendingStatusFile) {
+    Remove-Item -LiteralPath $PendingStatusFile -Force
+}
+
 Write-Host 'Compiling BookSpeaker Windows x64 installer...'
-& $Compiler "/DStageDir=$StageDirectory" $InstallerScript
+& $Compiler "/DAppVersion=$Version" "/DStageDir=$StageDirectory" $InstallerScript
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup failed with exit code $LASTEXITCODE"
 }

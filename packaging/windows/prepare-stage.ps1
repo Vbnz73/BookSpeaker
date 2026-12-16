@@ -70,8 +70,11 @@ Copy-Item -Path (Join-Path $RuntimeDirectory '*') -Destination $RuntimeStage -Re
 # Install an empty UTF-8 dictionary only when the user does not already have one.
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'user.txt.template') -Destination (Join-Path $DictionariesStage 'user.txt') -Force
 
-# License and notice files.
+# Лицензии: единый реестр из docs и полные тексты из packaging/licenses.
 Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'docs\THIRD_PARTY_NOTICES.md') -Destination (Join-Path $LicensesStage 'THIRD_PARTY_NOTICES.md') -Force
+$StaticLicenseDirectory = Join-Path $RepositoryRoot 'packaging\licenses'
+Copy-Item -Path (Join-Path $StaticLicenseDirectory '*.txt') -Destination $LicensesStage -Force
+Copy-Item -Path (Join-Path $StaticLicenseDirectory 'third-party') -Destination (Join-Path $LicensesStage 'third-party') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $RuntimeStage 'LICENSE.txt') -Destination (Join-Path $LicensesStage 'Python-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $RuntimeStage 'Lib\site-packages\piper_tts-1.8.0.dist-info\licenses\COPYING') -Destination (Join-Path $LicensesStage 'Piper-GPL-3.0.txt') -Force
 Copy-Item -LiteralPath (Join-Path $RuntimeStage 'Lib\site-packages\piper_tts-1.8.0.dist-info\licenses\licenses\LICENSE.g2pW-Apache-2.0') -Destination (Join-Path $LicensesStage 'Piper-g2pW-Apache-2.0.txt') -Force
@@ -122,3 +125,6 @@ $allFiles = Get-ChildItem $StageDirectory -Recurse -File
 $totalBytes = ($allFiles | Measure-Object Length -Sum).Sum
 Write-Host ("Stage ready: {0} files, {1:N1} MiB" -f $allFiles.Count, ($totalBytes / 1MB))
 Write-Host "Stage directory: $StageDirectory"
+
+# Общая проверка обязательных компонентов перед тем, как staging можно будет использовать.
+& (Join-Path $PSScriptRoot 'Test-BookSpeakerStage.ps1') -StageDirectory $StageDirectory

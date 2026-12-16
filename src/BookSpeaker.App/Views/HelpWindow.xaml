@@ -18,7 +18,8 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="Найти в справке:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <TextBox x:Name="SearchBox" Width="300" Height="30" Padding="7,3"
-                         VerticalContentAlignment="Center" TextChanged="SearchBox_TextChanged"/>
+                         VerticalContentAlignment="Center" TextChanged="SearchBox_TextChanged"
+                         KeyDown="SearchBox_KeyDown"/>
                 <Button Content="Назад" Margin="6,0,0,0" Padding="12,5" Click="Previous_Click"/>
                 <Button Content="Далее" Margin="4,0,0,0" Padding="12,5" Click="Next_Click"/>
                 <TextBlock x:Name="SearchStatus" Margin="10,0,0,0" VerticalAlignment="Center"
@@ -66,7 +67,7 @@
                             <TextBlock Text="4. Читать" FontWeight="SemiBold"/>
                         </Border>
                     </StackPanel>
-                    <TextBox x:Name="HelpTextBox" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap"
+                    <TextBox x:Name="HelpTextBox" Grid.Row="1" IsReadOnly="True" IsInactiveSelectionHighlightEnabled="True" TextWrapping="Wrap"
                              AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                              HorizontalScrollBarVisibility="Disabled" BorderThickness="0"
                              Background="Transparent" Padding="18" FontSize="14"

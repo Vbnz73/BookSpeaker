@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace BookSpeaker.App.Views;
 
@@ -64,7 +65,9 @@ F1 — открыть это руководство."),
 • Встроенные голоса Mari и Дедок работают через Piper.
 • Также можно использовать установленные 64-разрядные голоса SAPI5.
 • Mari и Дедок входят в установочный комплект BookSpeaker; отдельно скачивать Python или голосовые модели не нужно.
-• Если встроенные голоса не появились, запустите установщик BookSpeaker повторно и откройте «Диагностика».
+• Если вы только что установили Piper runtime вручную, полностью закройте и снова запустите BookSpeaker: речевые движки обнаруживаются при запуске приложения.
+• После перезапуска нажмите «Обновить», чтобы перечитать список голосов.
+• Если голоса всё равно не появились, откройте «Диагностика».
 
 Книга не открывается:
 • Убедитесь, что файл имеет формат FB2, FB2.ZIP или TXT.
@@ -93,6 +96,17 @@ F1 — открыть это руководство."),
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RebuildMatches();
+
+    private void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+
+        var direction = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? -1 : 1;
+        MoveToMatch(_currentMatch + direction);
+        SearchBox.Focus();
+        e.Handled = true;
+    }
 
     private void RebuildMatches()
     {
@@ -144,7 +158,7 @@ F1 — открыть это руководство."),
         TopicsList.SelectedIndex = match.TopicIndex;
         var start = Math.Clamp(match.Start, 0, HelpTextBox.Text.Length);
         var length = Math.Clamp(match.Length, 0, HelpTextBox.Text.Length - start);
-        HelpTextBox.Focus();
+        // Не перехватываем фокус у строки поиска: пользователь может продолжать вводить запрос.
         HelpTextBox.Select(start, length);
         HelpTextBox.ScrollToLine(HelpTextBox.GetLineIndexFromCharacterIndex(start));
         SearchStatus.Text = $"{_currentMatch + 1} из {_matches.Count}";

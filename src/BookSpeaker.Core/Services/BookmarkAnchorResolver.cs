@@ -50,7 +50,7 @@ public static class BookmarkAnchorResolver
         {
             var excerptMatches = document.Blocks
                 .Select((block, index) => new { block, index })
-                .Where(item => item.block.Text.Contains(bookmark.BlockTextExcerpt, StringComparison.Ordinal))
+                .Where(item => item.block.Text.StartsWith(bookmark.BlockTextExcerpt, StringComparison.Ordinal))
                 .Where(item => bookmark.ChapterId is null
                     || string.Equals(item.block.ChapterId, bookmark.ChapterId, StringComparison.Ordinal))
                 .Select(item => item.index)

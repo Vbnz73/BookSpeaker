@@ -96,6 +96,15 @@ public partial class BookmarkManagerWindow : Window
             BookmarkTitleBox.Focus();
             BookmarkTitleBox.SelectAll();
         }
+        else
+        {
+            MessageBox.Show(
+                this,
+                "Сначала выберите абзац книги, к которому нужно привязать закладку.",
+                "Добавление закладки",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
         UpdateButtons();
     }
 
