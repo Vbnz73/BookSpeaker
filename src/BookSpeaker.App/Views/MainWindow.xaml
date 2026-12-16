@@ -375,7 +375,7 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:BookBlockViewModel}">
-                            <TextBox Text="{Binding Text}"
+                            <TextBox Text="{Binding Text, Mode=OneWay}"
                                      IsReadOnly="True"
                                      IsReadOnlyCaretVisible="True"
                                      AcceptsReturn="True"

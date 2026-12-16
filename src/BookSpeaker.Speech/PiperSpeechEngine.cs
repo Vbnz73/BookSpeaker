@@ -304,25 +304,50 @@ public sealed class PiperSpeechEngine : ISpeechEngine
         ArgumentNullException.ThrowIfNull(paths);
 
         var appDirectory = AppContext.BaseDirectory;
+        var distributionDirectory = Directory.GetParent(
+            Path.TrimEndingDirectorySeparator(appDirectory))?.FullName;
+        var bundledRuntimeDirectories = new List<string>
+        {
+            Path.Combine(appDirectory, "piper-runtime")
+        };
+        if (distributionDirectory is not null)
+            bundledRuntimeDirectories.Add(Path.Combine(distributionDirectory, "piper-runtime"));
+
         var pythonPath = Environment.GetEnvironmentVariable("BOOKSPEAKER_PYTHON");
         if (string.IsNullOrWhiteSpace(pythonPath))
         {
-            pythonPath = paths.PiperPythonExecutablePath;
+            pythonPath = new[] { paths.PiperPythonExecutablePath }
+                .Concat(bundledRuntimeDirectories.Select(directory => Path.Combine(directory, "python.exe")))
+                .FirstOrDefault(File.Exists)
+                ?? paths.PiperPythonExecutablePath;
         }
 
         var workerPath = Path.Combine(appDirectory, "Runtime", "Python", "piper_worker.py");
         var appAssets = Path.Combine(appDirectory, "Assets");
-        var voicesDirectory = Directory.Exists(paths.PiperVoicesDirectory)
-            ? paths.PiperVoicesDirectory
-            : Path.Combine(appAssets, "PiperVoices");
+        var voicesDirectory = new[] { paths.PiperVoicesDirectory }
+            .Concat(new[]
+            {
+                Path.Combine(appDirectory, "piper-voices"),
+                distributionDirectory is null ? string.Empty : Path.Combine(distributionDirectory, "piper-voices"),
+                Path.Combine(appAssets, "PiperVoices")
+            })
+            .FirstOrDefault(directory => File.Exists(Path.Combine(directory, "voices.json")))
+            ?? paths.PiperVoicesDirectory;
         var voicesJson = Path.Combine(voicesDirectory, "voices.json");
-        var espeakDirectory = Directory.Exists(paths.PiperEspeakDataDirectory)
-            ? paths.PiperEspeakDataDirectory
-            : Path.Combine(appAssets, "espeak-ng-data");
-        var sileroDirectory = Directory.Exists(paths.PiperSileroAssetsDirectory)
-            ? paths.PiperSileroAssetsDirectory
-            : Path.Combine(appAssets, "Silero");
-
+        var espeakDirectory = new[]
+            {
+                paths.PiperEspeakDataDirectory,
+                Path.Combine(appAssets, "espeak-ng-data")
+            }
+            .FirstOrDefault(directory => File.Exists(Path.Combine(directory, "phondata")))
+            ?? paths.PiperEspeakDataDirectory;
+        var sileroDirectory = new[]
+            {
+                paths.PiperSileroAssetsDirectory,
+                Path.Combine(appAssets, "Silero")
+            }
+            .FirstOrDefault(directory => File.Exists(Path.Combine(directory, "homosolver.fp16.onnx")))
+            ?? paths.PiperSileroAssetsDirectory;
         if (!File.Exists(pythonPath)
             || !File.Exists(workerPath)
             || !File.Exists(voicesJson)
