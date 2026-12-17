@@ -145,7 +145,6 @@ public sealed class FormattedBookBlockText : TextBlock
             FontStyle = span.IsItalic ? FontStyles.Italic : FontStyles.Normal,
             FontFamily = span.IsCode ? new FontFamily("Consolas") : FontFamily,
             Background = highlighted ? new SolidColorBrush(Color.FromRgb(255, 224, 128)) : null,
-            Background = highlighted ? new SolidColorBrush(Color.FromRgb(255, 224, 128)) : null
         };
 
         // Для обычного текста используем динамический ресурс напрямую на Run.
