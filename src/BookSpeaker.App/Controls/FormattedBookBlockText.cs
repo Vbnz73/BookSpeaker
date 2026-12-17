@@ -98,7 +98,7 @@ public sealed class FormattedBookBlockText : TextBlock
         if (style == MarkdownBlockStyle.UnorderedListItem)
             Inlines.Add(new Run("•  ") { FontWeight = FontWeights.Bold });
         else if (style == MarkdownBlockStyle.OrderedListItem)
-            Inlines.Add(new Run($"{(presentation?.ListNumber > 0 ? presentation.ListNumber : 1)}.  ") { FontWeight = FontWeights.Bold });
+            Inlines.Add(new Run($"{(presentation is { ListNumber: > 0 } ? presentation.ListNumber : 1)}.  ") { FontWeight = FontWeights.Bold });
         else if (style == MarkdownBlockStyle.Quote)
             Inlines.Add(new Run("❝ ") { Foreground = Brushes.Gray });
 
