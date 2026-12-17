@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private bool _boundsRestored;
+    private BookSpeaker.App.Controls.FormattedBookBlockText? _previousSearchHighlight;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -226,9 +227,16 @@ public partial class MainWindow : Window
             if (formattedText is null)
                 return;
 
+            if (_previousSearchHighlight is not null && !ReferenceEquals(_previousSearchHighlight, formattedText))
+            {
+                _previousSearchHighlight.SearchStart = -1;
+                _previousSearchHighlight.SearchLength = 0;
+            }
+
             // Подсветка совпадения сохраняется и при Markdown-разметке, без возврата к plain TextBox.
             formattedText.SearchStart = match.CharacterIndex;
             formattedText.SearchLength = match.Length;
+            _previousSearchHighlight = formattedText;
             formattedText.Focus();
         }));
     }
@@ -325,7 +333,12 @@ public partial class MainWindow : Window
         {
             if (current is T match)
                 return match;
-            current = VisualTreeHelper.GetParent(current);
+            current = current switch
+            {
+                ContentElement contentElement => ContentOperations.GetParent(contentElement)
+                    ?? (contentElement as FrameworkContentElement)?.Parent,
+                _ => VisualTreeHelper.GetParent(current)
+            };
         }
         return null;
     }
