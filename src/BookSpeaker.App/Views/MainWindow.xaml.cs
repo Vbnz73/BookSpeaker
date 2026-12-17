@@ -249,10 +249,28 @@ public partial class MainWindow : Window
 
     private void BookBlocksListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        // Берём именно тот элемент, по которому пришёл двойной щелчок:
+        // событие может прийти от вложенного TextBox раньше, чем обновится SelectedItem.
+        var container = FindVisualAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+        if (container?.DataContext is BookBlockViewModel clickedBlock)
+            BookBlocksListBox.SelectedItem = clickedBlock;
+
         if (_viewModel.PlayFromSelectedCommand.CanExecute(null))
         {
             _viewModel.PlayFromSelectedCommand.Execute(null);
+            e.Handled = true;
         }
+    }
+
+    private static T? FindVisualAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match)
+                return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
     }
 
     private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
