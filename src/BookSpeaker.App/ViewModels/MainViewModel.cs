@@ -207,6 +207,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             PauseOrResumeCommand.Execute(null);
     }
 
+    public void StopQuickRead()
+    {
+        _playbackController?.Stop();
+        StatusText = "Озвучивание остановлено.";
+    }
+
     public void MarkFirstRunCompleted()
     {
         if (_settings.HasCompletedFirstRun)
