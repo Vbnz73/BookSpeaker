@@ -518,16 +518,16 @@ public sealed class SpeechPlaybackController : ISpeechPlaybackController
             _needsRestartOnResume = false;
             _lastErrorMessage = null;
 
-            var sessionId = ++_sessionId;
-            try
-            {
-                _activePrompt = _engine.SpeakAsync(text.Trim(), sessionId, _currentBlockIndex, chunkIndex: 0);
-                _state = PlaybackState.Playing;
-            }
-            catch (Exception ex)
+            _currentChunks = TextChunker.SplitBlock(-1, text.Trim(), _maxChunkLength);
+            _currentChunkIndex = 0;
+            if (_currentChunks.Count == 0)
             {
                 _isSpeakingTestPhrase = false;
-                TransitionToErrorLocked($"Не удалось озвучить тестовую фразу: {ex.Message}", ex);
+                _state = PlaybackState.Idle;
+            }
+            else
+            {
+                SpeakCurrentChunkLocked();
             }
 
             snapshot = CreateSnapshotLocked();
@@ -578,9 +578,21 @@ public sealed class SpeechPlaybackController : ISpeechPlaybackController
             }
             else if (_isSpeakingTestPhrase)
             {
-                // Нормальное завершение тестовой фразы.
-                _isSpeakingTestPhrase = false;
-                _state = PlaybackState.Idle;
+                // Быстрое чтение и тестовая фраза проходят через то же разбиение,
+                // что и обычные абзацы книги.
+                var nextChunkIndex = _currentChunkIndex + 1;
+                if (nextChunkIndex < _currentChunks.Count)
+                {
+                    _currentChunkIndex = nextChunkIndex;
+                    SpeakCurrentChunkLocked();
+                }
+                else
+                {
+                    _isSpeakingTestPhrase = false;
+                    _currentChunks = Array.Empty<SpeechChunk>();
+                    _currentChunkIndex = 0;
+                    _state = PlaybackState.Idle;
+                }
                 snapshot = CreateSnapshotLocked();
             }
             else if (_state == PlaybackState.Playing && _document is not null)
