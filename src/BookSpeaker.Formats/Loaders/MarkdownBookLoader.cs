@@ -7,12 +7,16 @@ using BookSpeaker.Core.Models;
 namespace BookSpeaker.Formats.Loaders;
 
 /// <summary>
-/// Преобразует Markdown (.md) в читаемые абзацы для движка озвучивания.
-/// Оформление удаляется, текст ссылок, списков и блоков кода сохраняется.
+/// Разбирает распространённый Markdown в блоки с чистым текстом для TTS
+/// и отдельными данными оформления для визуального чтения.
 /// </summary>
 public sealed class MarkdownBookLoader : IBookFormatLoader
 {
     public const long MaxMarkdownFileSizeBytes = 100L * 1024 * 1024;
+
+    private static readonly Regex InlineTokenRegex = new(
+        @"(?<bold>\\*\\*(?<boldText>.+?)\\*\\*|__(?<boldText2>.+?)__)|(?<strike>~~(?<strikeText>.+?)~~)|(?<code>`(?<codeText>[^`]+)`)|(?<link>\\[(?<linkText>[^\\]]+)\\]\\((?<url>[^)]+)\\))|(?<italic>\\*(?<italicText>[^*]+?)\\*|_(?<italicText2>[^_]+?)_)",
+        RegexOptions.Compiled);
 
     public bool CanLoad(string filePath) =>
         !string.IsNullOrWhiteSpace(filePath)
@@ -78,12 +82,25 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
         var inFrontMatter = lines.Length > 0 && lines[0].Trim() == "---";
         var frontMatterOpening = inFrontMatter;
 
+        void AddBlock(string rawText, MarkdownBlockStyle style, int headingLevel = 0, int listNumber = 0)
+        {
+            var presentation = CreatePresentation(rawText, style, headingLevel, listNumber);
+            var plainText = string.Concat(presentation.Spans?.Select(span => span.Text) ?? Array.Empty<string>()).Trim();
+            if (plainText.Length == 0)
+                return;
+            blocks.Add(new BookBlock(blocks.Count, null, style == MarkdownBlockStyle.Heading
+                ? headingLevel <= 1 ? BookBlockKind.ChapterHeading : BookBlockKind.SectionHeading
+                : style == MarkdownBlockStyle.Quote ? BookBlockKind.Epigraph : BookBlockKind.Paragraph,
+                plainText,
+                presentation));
+        }
+
         void FlushParagraph()
         {
             var value = paragraph.ToString().Trim();
             paragraph.Clear();
             if (value.Length > 0)
-                blocks.Add(new BookBlock(blocks.Count, ChapterId: null, BookBlockKind.Paragraph, value));
+                AddBlock(value, MarkdownBlockStyle.Paragraph);
         }
 
         void FlushCode()
@@ -91,7 +108,7 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
             var value = code.ToString().TrimEnd();
             code.Clear();
             if (value.Length > 0)
-                blocks.Add(new BookBlock(blocks.Count, ChapterId: null, BookBlockKind.Paragraph, value));
+                AddBlock(value, MarkdownBlockStyle.Code);
         }
 
         foreach (var rawLine in lines)
@@ -102,10 +119,8 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
             {
                 if (trimmed == "---")
                 {
-                    if (frontMatterOpening)
-                        frontMatterOpening = false;
-                    else
-                        inFrontMatter = false;
+                    if (frontMatterOpening) frontMatterOpening = false;
+                    else inFrontMatter = false;
                 }
                 continue;
             }
@@ -125,10 +140,10 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
                 continue;
             }
 
-            if (trimmed.StartsWith(new string((char)96, 3), StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
+            if (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
             {
                 FlushParagraph();
-                fenceMarker = trimmed.StartsWith("~~~", StringComparison.Ordinal) ? "~~~" : new string((char)96, 3);
+                fenceMarker = trimmed.StartsWith("~~~", StringComparison.Ordinal) ? "~~~" : "```";
                 inCodeFence = true;
                 continue;
             }
@@ -139,49 +154,86 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
                 continue;
             }
 
-            if (Regex.IsMatch(trimmed, @"^(---+|\*\*\*+|___+)$"))
+            if (Regex.IsMatch(trimmed, @"^(---+|\\*\\*\\*+|___+)$"))
             {
                 FlushParagraph();
                 continue;
             }
 
-            var isHeading = Regex.IsMatch(trimmed, @"^#{1,6}\s+");
-            var isListItem = Regex.IsMatch(rawLine, @"^\s*(?:[-+*]|\d+[.)])\s+");
-            var isQuote = trimmed.StartsWith(">", StringComparison.Ordinal);
-            if (isHeading || isListItem || isQuote)
-                FlushParagraph();
-
-            var text = rawLine.Trim();
-            text = Regex.Replace(text, @"^#{1,6}\s+", string.Empty);
-            text = Regex.Replace(text, @"^\s*(?:[-+*]|\d+[.)])\s+", string.Empty);
-            text = Regex.Replace(text, @"^\s*>\s?", string.Empty);
-            text = Regex.Replace(text, @"!\[([^\]]*)\]\([^)]+\)", "$1");
-            text = Regex.Replace(text, @"\[([^\]]+)\]\([^)]+\)", "$1");
-            text = Regex.Replace(text, @"\[([^\]]+)\]\[[^\]]*\]", "$1");
-            text = Regex.Replace(text, @"\[\^[^\]]+\]", string.Empty);
-            text = Regex.Replace(text, @"<!--.*?-->", string.Empty);
-            text = Regex.Replace(text, @"</?[A-Za-z][^>]*>", string.Empty);
-            text = Regex.Replace(text, @"\\([\\*_{}\[\]()#+.!>~-])", "$1");
-            text = Regex.Replace(text, @"\*\*|__|~~|\x60|(?<!\w)[*_]|[*_](?!\w)", string.Empty);
-            text = WebUtility.HtmlDecode(text).Trim();
-
-            if (text.Length == 0)
+            var heading = Regex.Match(trimmed, @"^(#{1,6})\\s+(.+)$");
+            if (heading.Success)
             {
-                if (isHeading || isListItem || isQuote) FlushParagraph();
+                FlushParagraph();
+                AddBlock(heading.Groups[2].Value, MarkdownBlockStyle.Heading, heading.Groups[1].Length);
                 continue;
             }
 
-            if (paragraph.Length > 0)
-                paragraph.Append(' ');
-            paragraph.Append(text);
-
-            if (isHeading || isListItem || isQuote)
+            var list = Regex.Match(rawLine, @"^\\s*(?<marker>[-+*]|(?<number>\\d+)[.)])\\s+(?<text>.+)$");
+            if (list.Success)
+            {
                 FlushParagraph();
+                var ordered = list.Groups["number"].Success;
+                var number = ordered && int.TryParse(list.Groups["number"].Value, out var parsed) ? parsed : 0;
+                AddBlock(list.Groups["text"].Value, ordered ? MarkdownBlockStyle.OrderedListItem : MarkdownBlockStyle.UnorderedListItem, listNumber: number);
+                continue;
+            }
+
+            if (trimmed.StartsWith(">", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                AddBlock(Regex.Replace(trimmed, @"^>\\s?", string.Empty), MarkdownBlockStyle.Quote);
+                continue;
+            }
+
+            paragraph.Append(paragraph.Length > 0 ? " " : string.Empty);
+            paragraph.Append(rawLine.Trim());
         }
 
-        if (inCodeFence)
-            FlushCode();
+        if (inCodeFence) FlushCode();
         FlushParagraph();
         return blocks;
+    }
+
+    private static MarkdownPresentation CreatePresentation(
+        string rawText,
+        MarkdownBlockStyle style,
+        int headingLevel = 0,
+        int listNumber = 0)
+    {
+        var text = Regex.Replace(rawText, @"!\\[([^\\]]*)\\]\\([^)]+\\)", "$1");
+        text = Regex.Replace(text, @"\\[\\^([^\\]]+)\\]", string.Empty);
+        text = Regex.Replace(text, @"<!--.*?-->", string.Empty);
+        text = Regex.Replace(text, @"</?[A-Za-z][^>]*>", string.Empty);
+        text = Regex.Replace(text, @"\\\\([\\\\*_{}\\[\\]()#+.!>~-])", "$1");
+        text = WebUtility.HtmlDecode(text);
+
+        var spans = new List<MarkdownInlineSpan>();
+        var cursor = 0;
+        foreach (Match match in InlineTokenRegex.Matches(text))
+        {
+            if (match.Index > cursor)
+                spans.Add(new MarkdownInlineSpan(text[cursor..match.Index]));
+
+            if (match.Groups["bold"].Success)
+                spans.Add(new MarkdownInlineSpan(match.Groups["boldText"].Success ? match.Groups["boldText"].Value : match.Groups["boldText2"].Value, IsBold: true));
+            else if (match.Groups["strike"].Success)
+                spans.Add(new MarkdownInlineSpan(match.Groups["strikeText"].Value));
+            else if (match.Groups["code"].Success)
+                spans.Add(new MarkdownInlineSpan(match.Groups["codeText"].Value, IsCode: true));
+            else if (match.Groups["link"].Success)
+                spans.Add(new MarkdownInlineSpan(match.Groups["linkText"].Value, LinkUrl: match.Groups["url"].Value));
+            else if (match.Groups["italic"].Success)
+                spans.Add(new MarkdownInlineSpan(match.Groups["italicText"].Success ? match.Groups["italicText"].Value : match.Groups["italicText2"].Value, IsItalic: true));
+
+            cursor = match.Index + match.Length;
+        }
+
+        if (cursor < text.Length)
+            spans.Add(new MarkdownInlineSpan(text[cursor..]));
+
+        if (spans.Count == 0 && text.Length > 0)
+            spans.Add(new MarkdownInlineSpan(text));
+
+        return new MarkdownPresentation(style, headingLevel, listNumber, spans);
     }
 }
