@@ -122,6 +122,61 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Навигация по книге не перехватывает клавиши в поиске и других полях ввода.
+        var focused = Keyboard.FocusedElement as DependencyObject;
+        var focusIsInReader = BookBlocksListBox.IsKeyboardFocusWithin
+            || FindVisualAncestor<ListBoxItem>(focused) is not null;
+        if (focusIsInReader && Keyboard.Modifiers == ModifierKeys.None && _viewModel.HasBook)
+        {
+            switch (e.Key)
+            {
+                case Key.PageUp:
+                case Key.PageDown:
+                    var scrollViewer = FindVisualChild<ScrollViewer>(BookBlocksListBox);
+                    if (scrollViewer is not null)
+                    {
+                        if (e.Key == Key.PageUp) scrollViewer.PageUp();
+                        else scrollViewer.PageDown();
+                        e.Handled = true;
+                    }
+                    return;
+
+                case Key.Up:
+                case Key.Down:
+                    var currentIndex = _viewModel.SelectedBlock?.Index ?? _viewModel.ActiveBlockIndex;
+                    var targetIndex = Math.Clamp(currentIndex + (e.Key == Key.Up ? -1 : 1), 0, _viewModel.Blocks.Count - 1);
+                    BookBlocksListBox.SelectedItem = _viewModel.Blocks[targetIndex];
+                    BookBlocksListBox.ScrollIntoView(_viewModel.Blocks[targetIndex]);
+                    e.Handled = true;
+                    return;
+
+                case Key.Left:
+                    if (_viewModel.PreviousBlockCommand.CanExecute(null))
+                        _viewModel.PreviousBlockCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+
+                case Key.Right:
+                    if (_viewModel.NextBlockCommand.CanExecute(null))
+                        _viewModel.NextBlockCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+
+                case Key.Home:
+                    BookBlocksListBox.SelectedItem = _viewModel.Blocks[0];
+                    BookBlocksListBox.ScrollIntoView(_viewModel.Blocks[0]);
+                    e.Handled = true;
+                    return;
+
+                case Key.End:
+                    var last = _viewModel.Blocks.Count - 1;
+                    BookBlocksListBox.SelectedItem = _viewModel.Blocks[last];
+                    BookBlocksListBox.ScrollIntoView(_viewModel.Blocks[last]);
+                    e.Handled = true;
+                    return;
+            }
+        }
+
         if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
         {
             HelpButton_Click(this, new RoutedEventArgs());
