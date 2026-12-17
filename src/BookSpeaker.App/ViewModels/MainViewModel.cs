@@ -201,6 +201,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         StatusText = "Озвучивается вставленный текст.";
     }
 
+    public void ToggleQuickReadPause()
+    {
+        if (PauseOrResumeCommand.CanExecute(null))
+            PauseOrResumeCommand.Execute(null);
+    }
+
     public void MarkFirstRunCompleted()
     {
         if (_settings.HasCompletedFirstRun)
