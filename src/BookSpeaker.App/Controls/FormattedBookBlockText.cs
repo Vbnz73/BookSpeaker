@@ -145,10 +145,16 @@ public sealed class FormattedBookBlockText : TextBlock
             FontStyle = span.IsItalic ? FontStyles.Italic : FontStyles.Normal,
             FontFamily = span.IsCode ? new FontFamily("Consolas") : FontFamily,
             Background = highlighted ? new SolidColorBrush(Color.FromRgb(255, 224, 128)) : null,
-            // Run не всегда надёжно наследует Foreground от TextBlock в виртуализированном списке.
-            // Поэтому задаём цвет явно: обычный — из текущей темы, найденный — чёрный на жёлтом.
-            Foreground = highlighted ? Brushes.Black : (Foreground ?? SystemColors.ControlTextBrush)
+            Background = highlighted ? new SolidColorBrush(Color.FromRgb(255, 224, 128)) : null
         };
+
+        // Для обычного текста используем динамический ресурс напрямую на Run.
+        // Так цвет не зависит от наследования Foreground через виртуализированный ListBoxItem
+        // и автоматически меняется вместе с темой. Подсветка поиска остаётся чёрной.
+        if (highlighted)
+            run.Foreground = Brushes.Black;
+        else
+            run.SetResourceReference(TextElement.ForegroundProperty, "TextPrimaryBrush");
 
         if (!string.IsNullOrWhiteSpace(span.LinkUrl)
             && Uri.TryCreate(span.LinkUrl, UriKind.Absolute, out var uri)
