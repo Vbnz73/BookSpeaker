@@ -86,6 +86,9 @@ public sealed class FormattedBookBlockText : TextBlock
             ? FontWeights.Bold : FontWeights.Normal;
         FontStyle = style == MarkdownBlockStyle.Quote || item.Kind == BookBlockKind.Epigraph
             ? FontStyles.Italic : FontStyles.Normal;
+        Background = style == MarkdownBlockStyle.Code
+            ? new SolidColorBrush(Color.FromRgb(238, 236, 228))
+            : Brushes.Transparent;
         Margin = style switch
         {
             MarkdownBlockStyle.Heading => new Thickness(0, 14, 0, 7),
