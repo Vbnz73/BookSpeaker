@@ -15,7 +15,7 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
     public const long MaxMarkdownFileSizeBytes = 100L * 1024 * 1024;
 
     private static readonly Regex InlineTokenRegex = new(
-        @"(?<bold>\\*\\*(?<boldText>.+?)\\*\\*|__(?<boldText2>.+?)__)|(?<strike>~~(?<strikeText>.+?)~~)|(?<code>`(?<codeText>[^`]+)`)|(?<link>\\[(?<linkText>[^\\]]+)\\]\\((?<url>[^)]+)\\))|(?<italic>\\*(?<italicText>[^*]+?)\\*|_(?<italicText2>[^_]+?)_)",
+        @"(?<bold>\*\*(?<boldText>.+?)\*\*|__(?<boldText2>.+?)__)|(?<strike>~~(?<strikeText>.+?)~~)|(?<code>`(?<codeText>[^`]+)`)|(?<link>\[(?<linkText>[^\]]+)\]\((?<url>[^)]+)\))|(?<italic>\*(?<italicText>[^*]+?)\*|_(?<italicText2>[^_]+?)_)",
         RegexOptions.Compiled);
 
     public bool CanLoad(string filePath) =>
@@ -154,13 +154,13 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
                 continue;
             }
 
-            if (Regex.IsMatch(trimmed, @"^(---+|\\*\\*\\*+|___+)$"))
+            if (Regex.IsMatch(trimmed, @"^(---+|\*\*\*+|___+)$"))
             {
                 FlushParagraph();
                 continue;
             }
 
-            var heading = Regex.Match(trimmed, @"^(#{1,6})\\s+(.+)$");
+            var heading = Regex.Match(trimmed, @"^(#{1,6})\s+(.+)$");
             if (heading.Success)
             {
                 FlushParagraph();
@@ -168,7 +168,7 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
                 continue;
             }
 
-            var list = Regex.Match(rawLine, @"^\\s*(?<marker>[-+*]|(?<number>\\d+)[.)])\\s+(?<text>.+)$");
+            var list = Regex.Match(rawLine, @"^\s*(?<marker>[-+*]|(?<number>\d+)[.)])\s+(?<text>.+)$");
             if (list.Success)
             {
                 FlushParagraph();
@@ -181,7 +181,7 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
             if (trimmed.StartsWith(">", StringComparison.Ordinal))
             {
                 FlushParagraph();
-                AddBlock(Regex.Replace(trimmed, @"^>\\s?", string.Empty), MarkdownBlockStyle.Quote);
+                AddBlock(Regex.Replace(trimmed, @"^>\s?", string.Empty), MarkdownBlockStyle.Quote);
                 continue;
             }
 
@@ -200,11 +200,11 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
         int headingLevel = 0,
         int listNumber = 0)
     {
-        var text = Regex.Replace(rawText, @"!\\[([^\\]]*)\\]\\([^)]+\\)", "$1");
-        text = Regex.Replace(text, @"\\[\\^([^\\]]+)\\]", string.Empty);
+        var text = Regex.Replace(rawText, @"!\[([^\]]*)\]\([^)]+\)", "$1");
+        text = Regex.Replace(text, @"\[\^([^\]]+)\]", string.Empty);
         text = Regex.Replace(text, @"<!--.*?-->", string.Empty);
         text = Regex.Replace(text, @"</?[A-Za-z][^>]*>", string.Empty);
-        text = Regex.Replace(text, @"\\\\([\\\\*_{}\\[\\]()#+.!>~-])", "$1");
+        text = Regex.Replace(text, @"\\([\\*_{}\[\]()#+.!>~-])", "$1");
         text = WebUtility.HtmlDecode(text);
 
         var spans = new List<MarkdownInlineSpan>();
