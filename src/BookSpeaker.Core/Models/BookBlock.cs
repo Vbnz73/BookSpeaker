@@ -8,4 +8,5 @@ public sealed record BookBlock(
     int Id,
     string? ChapterId,
     BookBlockKind Kind,
-    string Text);
+    string Text,
+    MarkdownPresentation? Presentation = null);
