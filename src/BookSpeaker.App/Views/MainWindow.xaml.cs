@@ -95,7 +95,7 @@ public partial class MainWindow : Window
 
     private void QuickReadButton_Click(object sender, RoutedEventArgs e)
     {
-        var window = new QuickReadWindow(_viewModel.SpeakQuickText, _viewModel.ToggleQuickReadPause)
+        var window = new QuickReadWindow(_viewModel.SpeakQuickText, _viewModel.ToggleQuickReadPause, _viewModel.StopQuickRead)
         {
             Owner = this
         };
