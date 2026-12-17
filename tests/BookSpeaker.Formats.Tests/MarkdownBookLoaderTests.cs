@@ -62,6 +62,19 @@ public sealed class MarkdownBookLoaderTests : IDisposable
                 "var answer = 42;"
             },
             result.Document.Blocks.Select(block => block.Text));
+
+        var blocks = result.Document.Blocks;
+        Assert.Equal(BookSpeaker.Core.Models.MarkdownBlockStyle.Heading, blocks[0].Presentation!.Style);
+        Assert.Equal(1, blocks[0].Presentation!.HeadingLevel);
+
+        var paragraphBlock = blocks[1];
+        Assert.Contains(paragraphBlock.Presentation!.Spans!, span => span.Text == "важный" && span.IsBold);
+        Assert.Contains(paragraphBlock.Presentation!.Spans!, span => span.Text == "ссылкой" && span.LinkUrl == "https://example.com");
+        Assert.DoesNotContain("*", paragraphBlock.Text);
+        Assert.Equal(BookSpeaker.Core.Models.MarkdownBlockStyle.UnorderedListItem, blocks[2].Presentation!.Style);
+        Assert.Equal(BookSpeaker.Core.Models.MarkdownBlockStyle.OrderedListItem, blocks[3].Presentation!.Style);
+        Assert.Equal(BookSpeaker.Core.Models.MarkdownBlockStyle.Quote, blocks[4].Presentation!.Style);
+        Assert.Equal(BookSpeaker.Core.Models.MarkdownBlockStyle.Code, blocks[5].Presentation!.Style);
     }
 
     [Fact]
