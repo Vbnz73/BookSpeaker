@@ -84,8 +84,8 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
 
         void AddBlock(string rawText, MarkdownBlockStyle style, int headingLevel = 0, int listNumber = 0)
         {
-            var presentation = CreatePresentation(rawText, style, headingLevel, listNumber);
-            var plainText = string.Concat(presentation.Spans?.Select(span => span.Text) ?? Array.Empty<string>()).Trim();
+            var presentation = CreatePresentation(rawText.Trim(), style, headingLevel, listNumber);
+            var plainText = string.Concat(presentation.Spans?.Select(span => span.Text) ?? Array.Empty<string>());
             if (plainText.Length == 0)
                 return;
             blocks.Add(new BookBlock(blocks.Count, null, style == MarkdownBlockStyle.Heading
