@@ -63,6 +63,13 @@
                             AutomationProperties.Name="Открыть книгу"
                             AutomationProperties.HelpText="Открыть электронную книгу формата FB2, FB2.ZIP или TXT" />
 
+                    <Button Content="Быстрое чтение"
+                            Margin="6,0,0,0"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="QuickReadButton_Click"
+                            ToolTip="Вставить текст из буфера обмена и сразу озвучить его"
+                            AutomationProperties.Name="Быстрое чтение вставленного текста" />
+
                     <TextBlock Text="Голос:"
                                VerticalAlignment="Center"
                                Margin="8,0,6,0"
