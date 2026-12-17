@@ -200,6 +200,9 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
         int headingLevel = 0,
         int listNumber = 0)
     {
+        if (style == MarkdownBlockStyle.Code)
+            return new MarkdownPresentation(style, headingLevel, listNumber, new[] { new MarkdownInlineSpan(rawText, IsCode: true) });
+
         var text = Regex.Replace(rawText, @"!\[([^\]]*)\]\([^)]+\)", "$1");
         text = Regex.Replace(text, @"\[\^([^\]]+)\]", string.Empty);
         text = Regex.Replace(text, @"<!--.*?-->", string.Empty);
