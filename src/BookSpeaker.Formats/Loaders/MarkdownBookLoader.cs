@@ -84,7 +84,8 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
 
         void AddBlock(string rawText, MarkdownBlockStyle style, int headingLevel = 0, int listNumber = 0)
         {
-            var presentation = CreatePresentation(rawText.Trim(), style, headingLevel, listNumber);
+            var normalizedText = style == MarkdownBlockStyle.Code ? rawText.TrimEnd() : rawText.Trim();
+            var presentation = CreatePresentation(normalizedText, style, headingLevel, listNumber);
             var plainText = string.Concat(presentation.Spans?.Select(span => span.Text) ?? Array.Empty<string>());
             if (plainText.Length == 0)
                 return;
@@ -200,9 +201,6 @@ public sealed class MarkdownBookLoader : IBookFormatLoader
         int headingLevel = 0,
         int listNumber = 0)
     {
-        if (style == MarkdownBlockStyle.Code)
-            return new MarkdownPresentation(style, headingLevel, listNumber, new[] { new MarkdownInlineSpan(rawText, IsCode: true) });
-
         if (style == MarkdownBlockStyle.Code)
             return new MarkdownPresentation(style, headingLevel, listNumber, new[] { new MarkdownInlineSpan(rawText, IsCode: true) });
 
