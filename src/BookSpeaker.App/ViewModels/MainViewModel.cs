@@ -183,6 +183,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public AppSettings CurrentSettings => _settings;
 
+    /// <summary>
+    /// Озвучивает произвольный вставленный текст выбранным движком и голосом,
+    /// не заменяя открытую книгу и не меняя её текущую позицию.
+    /// </summary>
+    public void SpeakQuickText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return;
+        if (!CanUseSpeech || _playbackController is null)
+        {
+            StatusText = "Сначала выберите доступный голос.";
+            return;
+        }
+
+        _playbackController.SpeakTestPhrase(text);
+        StatusText = "Озвучивается вставленный текст.";
+    }
+
     public void MarkFirstRunCompleted()
     {
         if (_settings.HasCompletedFirstRun)
