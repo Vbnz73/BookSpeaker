@@ -223,6 +223,29 @@ public sealed class SpeechPlaybackControllerTests
     }
 
     [Fact]
+    public void SpeakTestPhrase_LongTextIsChunkedAndDoesNotChangeBookPosition()
+    {
+        using var engine = new FakeSpeechEngine();
+        using var controller = new SpeechPlaybackController(engine, maxChunkLength: 40);
+        controller.LoadDocument(CreateBook("Первый абзац.", "Второй абзац."), initialBlockIndex: 1);
+        var longText = "Это длинный вставленный текст для быстрой озвучки. " +
+                       "Он должен разбиваться на несколько коротких фрагментов без потери продолжения.";
+
+        controller.SpeakTestPhrase(longText);
+
+        Assert.Equal(1, controller.CurrentBlockIndex);
+        Assert.Single(engine.SpokenCalls);
+        Assert.True(engine.SpokenCalls[0].Text.Length <= 40);
+
+        while (controller.State == PlaybackState.Playing)
+            engine.CompleteLast();
+
+        Assert.True(engine.SpokenCalls.Count > 1);
+        Assert.Equal(1, controller.CurrentBlockIndex);
+        Assert.Equal(PlaybackState.Idle, controller.State);
+    }
+
+    [Fact]
     public void Dispose_CancelsSpeechAndDisposesEngine()
     {
         var engine = new FakeSpeechEngine();
