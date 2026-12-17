@@ -14,11 +14,13 @@ public sealed class QuickReadWindow : Window
     private readonly TextBox _textBox;
     private readonly Action<string> _speak;
     private readonly Action _togglePause;
+    private readonly Action _stop;
 
-    public QuickReadWindow(Action<string> speak, Action togglePause)
+    public QuickReadWindow(Action<string> speak, Action togglePause, Action stop)
     {
         _speak = speak ?? throw new ArgumentNullException(nameof(speak));
         _togglePause = togglePause ?? throw new ArgumentNullException(nameof(togglePause));
+        _stop = stop ?? throw new ArgumentNullException(nameof(stop));
 
         Title = "Быстрое чтение";
         Width = 760;
@@ -55,6 +57,10 @@ public sealed class QuickReadWindow : Window
         var pauseButton = new Button { Content = "Пауза / продолжить", MinWidth = 145, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(5, 0, 0, 0) };
         pauseButton.Click += (_, _) => _togglePause();
         buttons.Children.Add(pauseButton);
+
+        var stopButton = new Button { Content = "Стоп", MinWidth = 70, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(5, 0, 0, 0) };
+        stopButton.Click += (_, _) => _stop();
+        buttons.Children.Add(stopButton);
 
         var clearButton = new Button { Content = "Очистить", MinWidth = 90, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(5, 0, 0, 0) };
         clearButton.Click += (_, _) => { _textBox.Clear(); _textBox.Focus(); };
