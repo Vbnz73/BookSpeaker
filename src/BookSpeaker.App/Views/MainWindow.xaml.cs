@@ -222,12 +222,14 @@ public partial class MainWindow : Window
                 return;
 
             container.ApplyTemplate();
-            var textBox = FindVisualChild<TextBox>(container);
-            if (textBox is null)
+            var formattedText = FindVisualChild<BookSpeaker.App.Controls.FormattedBookBlockText>(container);
+            if (formattedText is null)
                 return;
 
-            textBox.Focus();
-            textBox.Select(match.CharacterIndex, match.Length);
+            // Подсветка совпадения сохраняется и при Markdown-разметке, без возврата к plain TextBox.
+            formattedText.SearchStart = match.CharacterIndex;
+            formattedText.SearchLength = match.Length;
+            formattedText.Focus();
         }));
     }
 
