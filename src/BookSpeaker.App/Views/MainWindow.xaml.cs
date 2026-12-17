@@ -92,6 +92,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void QuickReadButton_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new QuickReadWindow(_viewModel.SpeakQuickText, _viewModel.ToggleQuickReadPause)
+        {
+            Owner = this
+        };
+        window.Show();
+    }
+
     private void BookmarksButton_Click(object sender, RoutedEventArgs e)
     {
         var window = new BookmarkManagerWindow(_viewModel) { Owner = this };
