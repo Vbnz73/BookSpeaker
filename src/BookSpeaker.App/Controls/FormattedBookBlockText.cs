@@ -86,8 +86,9 @@ public sealed class FormattedBookBlockText : TextBlock
             ? FontWeights.Bold : FontWeights.Normal;
         FontStyle = style == MarkdownBlockStyle.Quote || item.Kind == BookBlockKind.Epigraph
             ? FontStyles.Italic : FontStyles.Normal;
+        // Кодовый блок использует поверхность текущей темы, а не постоянный светлый цвет.
         Background = style == MarkdownBlockStyle.Code
-            ? new SolidColorBrush(Color.FromRgb(238, 236, 228))
+            ? (TryFindResource("SurfaceBrush") as Brush ?? Brushes.Transparent)
             : Brushes.Transparent;
         Margin = style switch
         {
@@ -144,7 +145,9 @@ public sealed class FormattedBookBlockText : TextBlock
             FontStyle = span.IsItalic ? FontStyles.Italic : FontStyles.Normal,
             FontFamily = span.IsCode ? new FontFamily("Consolas") : FontFamily,
             Background = highlighted ? new SolidColorBrush(Color.FromRgb(255, 224, 128)) : null,
-            Foreground = highlighted ? Brushes.Black : null
+            // Run не всегда надёжно наследует Foreground от TextBlock в виртуализированном списке.
+            // Поэтому задаём цвет явно: обычный — из текущей темы, найденный — чёрный на жёлтом.
+            Foreground = highlighted ? Brushes.Black : (Foreground ?? SystemColors.ControlTextBrush)
         };
 
         if (!string.IsNullOrWhiteSpace(span.LinkUrl)
